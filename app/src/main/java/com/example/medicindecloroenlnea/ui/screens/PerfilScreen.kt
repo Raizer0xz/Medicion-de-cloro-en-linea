@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,7 +19,10 @@ import androidx.compose.ui.unit.dp
 import com.example.medicindecloroenlnea.ui.viewmodels.UsuarioViewModel
 
 @Composable
-fun PerfilScreen(usuarioViewModel: UsuarioViewModel) {
+fun PerfilScreen(
+    usuarioViewModel: UsuarioViewModel,
+    onIrAPuntos: () -> Unit
+){
     val usuario by usuarioViewModel.uiState.collectAsState()
 
     Column(
@@ -28,6 +32,9 @@ fun PerfilScreen(usuarioViewModel: UsuarioViewModel) {
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        Button(onClick = onIrAPuntos) {
+            Text("Ir a Puntos")
+        }
         Text("Mi perfil", style = MaterialTheme.typography.headlineMedium)
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(

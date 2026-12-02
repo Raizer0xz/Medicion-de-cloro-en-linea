@@ -98,6 +98,7 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun cerrarSesion() {
+        repository.cerrarSesion()
         _uiState.value = UsuarioUiState()
         _errores.value = UsuarioErrores()
         intentoDeEnvio = false

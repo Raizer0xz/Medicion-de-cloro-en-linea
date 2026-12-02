@@ -40,7 +40,7 @@ class ValidacionUsuarioTest {
     private fun usuarioValido() = UsuarioUiState(
         nombre = "Usuario de prueba",
         correo = "usuario@example.com",
-        clave = "claveficticia",
+        clave = "claveficticia1",
         direccion = "Dirección de prueba",
         aceptaTerminos = true
     )

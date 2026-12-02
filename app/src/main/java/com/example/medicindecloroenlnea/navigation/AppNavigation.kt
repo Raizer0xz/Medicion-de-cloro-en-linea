@@ -263,7 +263,12 @@ fun AppNavigation(
                     AlertasScreen(usuario = usuario)
                 }
                 composable(AppRoutes.Perfil.route) {
-                    PerfilScreen(usuarioViewModel = usuarioViewModel)
+                    PerfilScreen(
+                        usuarioViewModel = usuarioViewModel,
+                        onIrAPuntos = {
+                            navController.navigate(AppRoutes.Puntos.route)
+                        }
+                    )
                 }
                 composable(
                     route = RUTA_DETALLE,
