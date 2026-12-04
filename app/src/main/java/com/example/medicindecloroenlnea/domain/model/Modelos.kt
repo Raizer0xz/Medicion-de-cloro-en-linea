@@ -1,5 +1,8 @@
 package com.example.medicindecloroenlnea.domain.model
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+
 enum class EstadoCloro { NORMAL, ADVERTENCIA, CRITICO }
 enum class DireccionDesviacion { INSUFICIENTE, EXCESIVO }
 enum class RolUsuario { OPERARIO, SUPERVISOR, JEFATURA }
@@ -86,3 +89,6 @@ fun calcularDireccion(nivel: Double, rango: RangoCloro = RangoCloro()): Direccio
     }
 
 fun formatearNivel(nivel: Double): String = String.format(java.util.Locale.ROOT, "%.2f", nivel)
+
+fun normalizarNivelCloro(nivel: Double): Double =
+    BigDecimal.valueOf(nivel).setScale(3, RoundingMode.HALF_UP).toDouble()
