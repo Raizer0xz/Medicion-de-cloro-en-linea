@@ -84,7 +84,7 @@ fun AlertasScreen(
             if (state.pendientesSincronizacion > 0) {
                 item {
                     Text(
-                        "${state.pendientesSincronizacion} mediciones guardadas localmente pendientes de sincronización.",
+                        "${state.pendientesSincronizacion} cambios guardados localmente pendientes de sincronización.",
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }

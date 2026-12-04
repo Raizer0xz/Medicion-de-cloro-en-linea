@@ -7,9 +7,11 @@ import com.example.medicindecloroenlnea.data.local.AlertaLocal
 import com.example.medicindecloroenlnea.data.local.CloroLocalDatabase
 import com.example.medicindecloroenlnea.data.local.MedicionLocal
 import com.example.medicindecloroenlnea.data.local.UsuarioAutenticado
+import com.example.medicindecloroenlnea.data.remote.ApiAccionRequest
 import com.example.medicindecloroenlnea.data.remote.ApiLoginRequest
 import com.example.medicindecloroenlnea.data.remote.ApiMedicionRequest
 import com.example.medicindecloroenlnea.data.remote.ApiRegistroRequest
+import com.example.medicindecloroenlnea.data.remote.ApiSyncStore
 import com.example.medicindecloroenlnea.data.remote.CloroApiClient
 import com.example.medicindecloroenlnea.data.remote.CloroSyncWorker
 import com.example.medicindecloroenlnea.domain.model.Accion
@@ -20,6 +22,7 @@ import com.example.medicindecloroenlnea.domain.model.PuntoMedicion
 import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.EstadoCloro
 import com.example.medicindecloroenlnea.domain.model.calcularEstado
+import com.example.medicindecloroenlnea.domain.model.normalizarNivelCloro
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -39,6 +42,7 @@ class LocalCloroRepository(context: Context) : CloroRepository {
     private val appContext = context.applicationContext
     private val database = CloroLocalDatabase.getInstance(appContext)
     private val apiClient = CloroApiClient(appContext)
+    private val syncStore = ApiSyncStore(appContext)
 
     override fun obtenerGranjas(): Flow<List<Granja>> = observar {
         database.obtenerGranjas(null).map { Granja(it.first, it.second) }
@@ -97,7 +101,18 @@ class LocalCloroRepository(context: Context) : CloroRepository {
     fun obtenerAlertasLocales(): Flow<List<AlertaLocal>> = observar(database::obtenerAlertas)
 
     fun obtenerPendientesSincronizacion(granjasPermitidas: List<Int>): Flow<Int> =
-        observar { database.contarPendientesSincronizacion(granjasPermitidas) }
+        observar {
+            val pendientesMedicion = database.contarPendientesSincronizacion(granjasPermitidas)
+            if (apiClient.tokenStore.token == null) {
+                pendientesMedicion
+            } else {
+                val pendientesAccion = database.obtenerAccionesParaSincronizar(granjasPermitidas)
+                    .count { !syncStore.isActionSynced(it.id) }
+                val pendientesCierre = database.obtenerAlertasParaSincronizar(granjasPermitidas)
+                    .count { it.atendida && !syncStore.isAlertClosedRemotely(it.id) }
+                pendientesMedicion + pendientesAccion + pendientesCierre
+            }
+        }
 
     fun obtenerAcciones(alertaId: Long): Flow<List<Accion>> = observar {
         database.obtenerAcciones(alertaId).map { it.toDomain() }
@@ -149,17 +164,26 @@ class LocalCloroRepository(context: Context) : CloroRepository {
         responsable: String,
         usuarioId: Long,
         granjasPermitidas: List<Int>
-    ): Boolean = database.registrarAccion(
-        alertaId,
-        descripcion,
-        fotoUri,
-        responsable,
-        usuarioId,
-        granjasPermitidas
-    )
+    ): Boolean {
+        val saved = database.registrarAccion(
+            alertaId,
+            descripcion,
+            fotoUri,
+            responsable,
+            usuarioId,
+            granjasPermitidas
+        )
+        if (saved && apiClient.tokenStore.token != null) programarSincronizacion(granjasPermitidas)
+        return saved
+    }
 
-    fun cerrarAlerta(alertaId: Long, usuarioId: Long): Boolean =
-        database.cerrarAlerta(alertaId, usuarioId)
+    fun cerrarAlerta(alertaId: Long, usuarioId: Long): Boolean {
+        val closed = database.cerrarAlerta(alertaId, usuarioId)
+        if (closed && apiClient.tokenStore.token != null) {
+            programarSincronizacion(database.obtenerGranjasUsuario(usuarioId))
+        }
+        return closed
+    }
 
     fun estadoMedicion(
         puntoId: Int,
@@ -173,7 +197,16 @@ class LocalCloroRepository(context: Context) : CloroRepository {
     }
 
     fun sincronizarPendientesRemotos(granjasPermitidas: List<Int>): Boolean {
-        if (database.contarPendientesSincronizacion(granjasPermitidas) == 0) return true
+        val pendingMeasurementCount = database.contarPendientesSincronizacion(granjasPermitidas)
+        val pendingActions = database.obtenerAccionesParaSincronizar(granjasPermitidas)
+            .filterNot { syncStore.isActionSynced(it.id) }
+        val localAlerts = database.obtenerAlertasParaSincronizar(granjasPermitidas)
+        val pendingClosures = localAlerts.filter {
+            it.atendida && !syncStore.isAlertClosedRemotely(it.id)
+        }
+        if (pendingMeasurementCount == 0 && pendingActions.isEmpty() && pendingClosures.isEmpty()) {
+            return true
+        }
         val token = apiClient.tokenStore.token ?: return false
         return try {
             val remoteFarmsResponse = apiClient.service.misGranjas("Bearer $token").execute()
@@ -193,49 +226,143 @@ class LocalCloroRepository(context: Context) : CloroRepository {
                 return false
             }
 
-            val remotePointsResponse = apiClient.service.puntos().execute()
-            if (!remotePointsResponse.isSuccessful) {
-                Log.w(TAG, "No se pudieron consultar los puntos remotos (HTTP ${remotePointsResponse.code()}).")
-                return false
-            }
-            val remotePointsByFarmAndCode = remotePointsResponse.body().orEmpty()
-                .associateBy { "${it.granjaId}:${normalizar(it.codigo)}" }
-
             var allSynced = true
-            for (localFarmId in granjasPermitidas.distinct()) {
-                val remoteFarmId = farmIdMapping[localFarmId]
-                if (remoteFarmId == null) {
-                    allSynced = false
-                    continue
+            if (pendingMeasurementCount > 0) {
+                val remotePointsResponse = apiClient.service.puntos().execute()
+                if (!remotePointsResponse.isSuccessful) {
+                    Log.w(TAG, "No se pudieron consultar los puntos remotos (HTTP ${remotePointsResponse.code()}).")
+                    return false
                 }
-                for (localPoint in database.obtenerPuntos(localFarmId, granjasPermitidas)) {
-                    val pending = database.obtenerMediciones(
-                        localPoint.id,
-                        granjasPermitidas,
-                        soloPendientes = true
-                    )
-                    if (pending.isEmpty()) continue
-                    val remotePoint = remotePointsByFarmAndCode[
-                        "$remoteFarmId:${normalizar(localPoint.codigo)}"
-                    ]
-                    if (remotePoint == null) {
-                        Log.w(TAG, "El punto ${localPoint.codigo} no existe en el backend.")
+                val remotePointsByFarmAndCode = remotePointsResponse.body().orEmpty()
+                    .associateBy { "${it.granjaId}:${normalizar(it.codigo)}" }
+
+                for (localFarmId in granjasPermitidas.distinct()) {
+                    val remoteFarmId = farmIdMapping[localFarmId]
+                    if (remoteFarmId == null) {
                         allSynced = false
                         continue
                     }
-                    for (measurement in pending) {
-                        val response = apiClient.service.registrarMedicion(
-                            ApiMedicionRequest(remotePoint.id, measurement.valor, measurement.fechaHora)
-                        ).execute()
-                        if (response.isSuccessful && response.body()?.id != null) {
-                            database.marcarMedicionSincronizada(measurement.id)
+                    for (localPoint in database.obtenerPuntos(localFarmId, granjasPermitidas)) {
+                        val pending = database.obtenerMediciones(
+                            localPoint.id,
+                            granjasPermitidas,
+                            soloPendientes = true
+                        )
+                        if (pending.isEmpty()) continue
+                        val remotePoint = remotePointsByFarmAndCode[
+                            "$remoteFarmId:${normalizar(localPoint.codigo)}"
+                        ]
+                        if (remotePoint == null) {
+                            Log.w(TAG, "El punto ${localPoint.codigo} no existe en el backend.")
+                            allSynced = false
+                            continue
+                        }
+                        for (measurement in pending) {
+                            val response = apiClient.service.registrarMedicion(
+                                ApiMedicionRequest(
+                                    remotePoint.id,
+                                    normalizarNivelCloro(measurement.valor),
+                                    measurement.fechaHora
+                                )
+                            ).execute()
+                            val remoteMeasurementId = response.body()?.id
+                            if (response.isSuccessful && remoteMeasurementId != null) {
+                                if (syncStore.markMeasurementSynced(measurement.id, remoteMeasurementId)) {
+                                    database.marcarMedicionSincronizada(measurement.id)
+                                } else {
+                                    Log.w(TAG, "No se pudo guardar la relación de la medición ${measurement.id}.")
+                                    allSynced = false
+                                }
+                            } else {
+                                val errorDetail = response.errorBody()?.string()?.take(500).orEmpty()
+                                Log.w(
+                                    TAG,
+                                    "La medición ${measurement.id} sigue pendiente " +
+                                        "(HTTP ${response.code()}): $errorDetail"
+                                )
+                                return false
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (pendingActions.isNotEmpty() || pendingClosures.isNotEmpty()) {
+                val remoteAlertsResponse = apiClient.service.alertas().execute()
+                if (!remoteAlertsResponse.isSuccessful) {
+                    Log.w(TAG, "No se pudieron consultar las alertas remotas (HTTP ${remoteAlertsResponse.code()}).")
+                    return false
+                }
+                val remoteAlertsByMeasurement = remoteAlertsResponse.body().orEmpty()
+                    .associateBy { it.medicionId }
+                val localAlertsById = localAlerts.associateBy { it.id }
+
+                for (action in pendingActions) {
+                    val localAlert = localAlertsById[action.alertaId]
+                    val remoteMeasurementId = localAlert?.let {
+                        syncStore.remoteMeasurementId(it.medicionId)
+                    }
+                    val remoteAlert = remoteMeasurementId?.let(remoteAlertsByMeasurement::get)
+                    val requestId = syncStore.actionRequestId(action.id)
+                    if (remoteAlert == null || requestId == null) {
+                        Log.w(TAG, "No se pudo relacionar la acción ${action.id} con una alerta remota.")
+                        allSynced = false
+                        continue
+                    }
+                    val response = apiClient.service.registrarAccion(
+                        remoteAlert.id,
+                        ApiAccionRequest(action.descripcion, requestId)
+                    ).execute()
+                    val remoteActionId = response.body()?.id
+                    if (response.isSuccessful && remoteActionId != null) {
+                        if (syncStore.markActionSynced(action.id, remoteActionId)) {
+                            database.notificarCambios()
                         } else {
-                            Log.w(
-                                TAG,
-                                "La medición ${measurement.id} sigue pendiente (HTTP ${response.code()})."
-                            )
+                            Log.w(TAG, "No se pudo guardar el estado remoto de la acción ${action.id}.")
                             allSynced = false
                         }
+                    } else {
+                        Log.w(TAG, "La acción ${action.id} sigue pendiente (HTTP ${response.code()}).")
+                        allSynced = false
+                    }
+                }
+
+                for (alert in pendingClosures) {
+                    val remoteMeasurementId = syncStore.remoteMeasurementId(alert.medicionId)
+                    val remoteAlert = remoteMeasurementId?.let(remoteAlertsByMeasurement::get)
+                    if (remoteAlert == null) {
+                        Log.w(TAG, "No se pudo relacionar el cierre local ${alert.id} con una alerta remota.")
+                        allSynced = false
+                        continue
+                    }
+                    if (remoteAlert.atendida) {
+                        if (syncStore.markAlertClosedRemotely(alert.id, remoteAlert.id)) {
+                            database.notificarCambios()
+                        } else {
+                            allSynced = false
+                        }
+                        continue
+                    }
+                    val response = apiClient.service.cerrarAlerta(remoteAlert.id).execute()
+                    if (response.isSuccessful && response.body()?.atendida == true) {
+                        if (syncStore.markAlertClosedRemotely(alert.id, remoteAlert.id)) {
+                            database.notificarCambios()
+                        } else {
+                            allSynced = false
+                        }
+                    } else if (response.code() == 409) {
+                        val currentAlert = apiClient.service.alerta(remoteAlert.id).execute()
+                        if (currentAlert.isSuccessful && currentAlert.body()?.atendida == true &&
+                            syncStore.markAlertClosedRemotely(alert.id, remoteAlert.id)
+                        ) {
+                            database.notificarCambios()
+                        } else {
+                            Log.w(TAG, "El cierre remoto de la alerta ${alert.id} sigue pendiente.")
+                            allSynced = false
+                        }
+                    } else {
+                        Log.w(TAG, "No se pudo cerrar la alerta ${alert.id} (HTTP ${response.code()}).")
+                        allSynced = false
                     }
                 }
             }

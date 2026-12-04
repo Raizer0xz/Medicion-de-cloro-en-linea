@@ -13,8 +13,15 @@ Aplicación académica para el proyecto de medición de cloro en línea.
 La app conserva sus datos en SQLite y funciona localmente aunque no haya
 conexión. El registro e inicio de sesión de operarios también se envían al
 backend; las mediciones se guardan primero en el dispositivo y se sincronizan
-cuando hay conexión. Las cuentas locales de jefatura/supervisión y las acciones
-correctivas con sus fotografías permanecen en el dispositivo.
+cuando hay conexión. Las acciones correctivas y los cierres de alertas también
+se envían al backend cuando hay una sesión válida y conectividad. Las fotos de
+las acciones permanecen en el dispositivo. Para cerrar una alerta, el usuario
+debe tener una cuenta backend con rol `SUPERVISOR` o `JEFATURA`; el registro
+público solo crea operarios.
+
+La sincronización remota de acciones requiere que la alerta se haya generado a
+partir de una medición sincronizada con el backend. Las alertas incluidas como
+datos locales de demostración no existen necesariamente en el backend.
 
 ## Ejecutar
 

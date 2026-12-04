@@ -1,0 +1,46 @@
+package com.example.medicindecloroenlnea.data.remote
+
+import android.content.Context
+import java.util.UUID
+
+class ApiSyncStore(context: Context) {
+    private val preferences = context.applicationContext
+        .getSharedPreferences("cloro-api-sync", Context.MODE_PRIVATE)
+
+    fun remoteMeasurementId(localId: Long): Long? =
+        preferences.getLong(measurementKey(localId), INVALID_ID)
+            .takeIf { it != INVALID_ID }
+
+    fun markMeasurementSynced(localId: Long, remoteId: Long): Boolean =
+        preferences.edit().putLong(measurementKey(localId), remoteId).commit()
+
+    fun isActionSynced(localId: Long): Boolean =
+        preferences.contains(actionKey(localId))
+
+    fun markActionSynced(localId: Long, remoteId: Long): Boolean =
+        preferences.edit().putLong(actionKey(localId), remoteId).commit()
+
+    fun actionRequestId(localId: Long): String? {
+        var deviceId = preferences.getString(DEVICE_ID_KEY, null)
+        if (deviceId == null) {
+            deviceId = UUID.randomUUID().toString()
+            if (!preferences.edit().putString(DEVICE_ID_KEY, deviceId).commit()) return null
+        }
+        return "$deviceId:$localId"
+    }
+
+    fun isAlertClosedRemotely(localId: Long): Boolean =
+        preferences.contains(closedAlertKey(localId))
+
+    fun markAlertClosedRemotely(localId: Long, remoteId: Long): Boolean =
+        preferences.edit().putLong(closedAlertKey(localId), remoteId).commit()
+
+    private fun measurementKey(localId: Long) = "measurement:$localId"
+    private fun actionKey(localId: Long) = "action:$localId"
+    private fun closedAlertKey(localId: Long) = "closed-alert:$localId"
+
+    companion object {
+        private const val DEVICE_ID_KEY = "device-id"
+        private const val INVALID_ID = -1L
+    }
+}

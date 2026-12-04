@@ -65,6 +65,12 @@ data class AccionLocal(
     val fotoUri: String?
 )
 
+data class AlertaSyncLocal(
+    val id: Long,
+    val medicionId: Long,
+    val atendida: Boolean
+)
+
 class CloroLocalDatabase private constructor(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
@@ -305,6 +311,64 @@ class CloroLocalDatabase private constructor(context: Context) :
                             result.getString(5),
                             result.getString(6),
                             result.getString(7)
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun obtenerAccionesParaSincronizar(granjasPermitidas: List<Int>): List<AccionLocal> {
+        if (granjasPermitidas.isEmpty()) return emptyList()
+        val cursor = readableDatabase.rawQuery(
+            """SELECT x.id, x.alerta_id, a.punto_id, x.medicion_id, x.descripcion,
+                x.responsable, x.fecha_hora, x.estado, x.foto_uri
+                FROM acciones x
+                JOIN alertas a ON a.id = x.alerta_id
+                JOIN puntos p ON p.id = a.punto_id
+                WHERE p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})
+                ORDER BY x.id""",
+            granjasPermitidas.map(Int::toString).toTypedArray()
+        )
+        return cursor.use { result ->
+            buildList {
+                while (result.moveToNext()) {
+                    add(
+                        AccionLocal(
+                            id = result.getLong(0),
+                            alertaId = result.getLong(1),
+                            puntoId = result.getInt(2),
+                            medicionId = result.getLong(3),
+                            descripcion = result.getString(4),
+                            responsable = result.getString(5),
+                            fechaHora = result.getString(6),
+                            estado = result.getString(7),
+                            fotoUri = result.getString(8)
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun obtenerAlertasParaSincronizar(granjasPermitidas: List<Int>): List<AlertaSyncLocal> {
+        if (granjasPermitidas.isEmpty()) return emptyList()
+        val cursor = readableDatabase.rawQuery(
+            """SELECT a.id, a.medicion_id, a.atendida
+                FROM alertas a
+                JOIN puntos p ON p.id = a.punto_id
+                WHERE p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})
+                ORDER BY a.id""",
+            granjasPermitidas.map(Int::toString).toTypedArray()
+        )
+        return cursor.use { result ->
+            buildList {
+                while (result.moveToNext()) {
+                    add(
+                        AlertaSyncLocal(
+                            id = result.getLong(0),
+                            medicionId = result.getLong(1),
+                            atendida = result.getInt(2) == 1
                         )
                     )
                 }

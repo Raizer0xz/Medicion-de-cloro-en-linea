@@ -53,7 +53,12 @@ data class ApiMedicionRequest(val puntoId: Long, val nivelCloroMgL: Double, val 
 
 data class ApiMedicionResponse(val id: Long)
 
-data class ApiAccionRequest(val descripcion: String)
+data class ApiAccionRequest(
+    val descripcion: String,
+    val clientRequestId: String? = null
+)
+
+data class ApiAccionResponse(val id: Long)
 
 data class ApiAlerta(
     val id: Long,
@@ -85,14 +90,17 @@ interface CloroApi {
     @GET("api/v1/alertas")
     fun alertas(): retrofit2.Call<List<ApiAlerta>>
 
+    @GET("api/v1/alertas/{alertaId}")
+    fun alerta(@Path("alertaId") alertaId: Long): retrofit2.Call<ApiAlerta>
+
     @POST("api/v1/alertas/{alertaId}/acciones")
     fun registrarAccion(
         @Path("alertaId") alertaId: Long,
         @Body request: ApiAccionRequest
-    ): retrofit2.Call<Any>
+    ): retrofit2.Call<ApiAccionResponse>
 
     @PUT("api/v1/alertas/{alertaId}/cerrar")
-    fun cerrarAlerta(@Path("alertaId") alertaId: Long): retrofit2.Call<Any>
+    fun cerrarAlerta(@Path("alertaId") alertaId: Long): retrofit2.Call<ApiAlerta>
 }
 
 class ApiTokenStore(context: Context) {
