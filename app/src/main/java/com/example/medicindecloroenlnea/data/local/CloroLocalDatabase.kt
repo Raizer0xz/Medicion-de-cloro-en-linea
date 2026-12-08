@@ -74,8 +74,8 @@ data class AlertaSyncLocal(
     val atendida: Boolean
 )
 
-class CloroLocalDatabase private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
+class CloroLocalDatabase private constructor(context: Context, databaseName: String) :
+    SQLiteOpenHelper(context.applicationContext, databaseName, null, DATABASE_VERSION) {
 
     val cambios = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -558,6 +558,111 @@ class CloroLocalDatabase private constructor(context: Context) :
         return true
     }
 
+    fun actualizarMedicion(
+        medicionId: Long,
+        nivel: Double,
+        usuarioId: Long,
+        granjasPermitidas: List<Int>
+    ): Boolean {
+        if (!nivel.isFinite() || nivel < 0.0 || nivel > MAX_NIVEL || granjasPermitidas.isEmpty()) {
+            return false
+        }
+        val db = writableDatabase
+        if (obtenerRolUsuario(db, usuarioId)?.puedeRegistrarMediciones() != true) return false
+        val target = db.rawQuery(
+            """SELECT m.punto_id, m.fecha_hora, p.granja_id,
+                p.critico_bajo, p.normal_bajo, p.normal_alto, p.critico_alto
+                FROM mediciones m
+                JOIN puntos p ON p.id = m.punto_id
+                JOIN usuario_granjas ug ON ug.granja_id = p.granja_id
+                WHERE m.id = ? AND ug.usuario_id = ?""",
+            arrayOf(medicionId.toString(), usuarioId.toString())
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return false
+            val farmId = cursor.getInt(2)
+            if (farmId !in granjasPermitidas) return false
+            Triple(
+                cursor.getInt(0),
+                cursor.getString(1),
+                RangoCloro(
+                    cursor.getDouble(3),
+                    cursor.getDouble(4),
+                    cursor.getDouble(5),
+                    cursor.getDouble(6)
+                )
+            )
+        }
+        val status = calcularEstado(nivel, target.third)
+        val direction = calcularDireccion(nivel, target.third)
+        db.beginTransaction()
+        try {
+            val updated = db.update(
+                "mediciones",
+                ContentValues().apply {
+                    put("nivel", nivel)
+                    put("estado", status.name)
+                    put("direccion", direction?.name)
+                    put("sincronizada", 0)
+                },
+                "id = ?",
+                arrayOf(medicionId.toString())
+            )
+            if (updated == 0) return false
+
+            val latest = db.rawQuery(
+                """SELECT nivel, fecha_hora FROM mediciones WHERE punto_id = ?
+                    ORDER BY fecha_hora DESC, id DESC LIMIT 1""",
+                arrayOf(target.first.toString())
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return false
+                cursor.getDouble(0) to cursor.getString(1)
+            }
+            db.update(
+                "puntos",
+                ContentValues().apply {
+                    put("nivel", latest.first)
+                    put("actualizado", latest.second)
+                },
+                "id = ?",
+                arrayOf(target.first.toString())
+            )
+
+            if (status != EstadoCloro.NORMAL) {
+                val openAlertId = db.query(
+                    "alertas",
+                    arrayOf("id"),
+                    "punto_id = ? AND atendida = 0",
+                    arrayOf(target.first.toString()),
+                    null,
+                    null,
+                    null,
+                    "1"
+                ).use { if (it.moveToFirst()) it.getLong(0) else null }
+                val alertValues = ContentValues().apply {
+                    put("medicion_id", medicionId)
+                    put("nivel", nivel)
+                    put("fecha_hora", target.second)
+                    put("estado", status.name)
+                    put("direccion", requireNotNull(direction).name)
+                }
+                if (openAlertId == null) {
+                    db.insertOrThrow(
+                        "alertas",
+                        null,
+                        alertValues.apply { put("punto_id", target.first) }
+                    )
+                } else {
+                    db.update("alertas", alertValues, "id = ?", arrayOf(openAlertId.toString()))
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        cambios.tryEmit(Unit)
+        return true
+    }
+
     private fun obtenerRolUsuario(db: SQLiteDatabase, usuarioId: Long): RolUsuario? =
         db.query(
             "usuarios",
@@ -823,8 +928,13 @@ class CloroLocalDatabase private constructor(context: Context) :
 
         internal fun getInstance(context: Context): CloroLocalDatabase =
             instance ?: synchronized(this) {
-                instance ?: CloroLocalDatabase(context).also { instance = it }
+                instance ?: CloroLocalDatabase(context, DATABASE_NAME).also { instance = it }
             }
+
+        internal fun createForTesting(context: Context, databaseName: String): CloroLocalDatabase {
+            require(databaseName.isNotBlank() && databaseName != DATABASE_NAME)
+            return CloroLocalDatabase(context, databaseName)
+        }
     }
 }
 

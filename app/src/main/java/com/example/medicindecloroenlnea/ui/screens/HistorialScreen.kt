@@ -51,6 +51,7 @@ fun HistorialScreen(
     val notificar = NotificacionesCloro.rememberNotificador()
     var mostrarFormulario by rememberSaveable(puntoId) { mutableStateOf(false) }
     var mensaje by rememberSaveable(puntoId) { mutableStateOf<String?>(null) }
+    var medicionEnEdicion by rememberSaveable(puntoId) { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(puntoId, usuario.id, usuario.granjasIds) {
         historialViewModel.configurar(puntoId, usuario.id, usuario.granjasIds)
@@ -83,11 +84,39 @@ fun HistorialScreen(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.mediciones, key = Medicion::id) { measurement ->
-                        MedicionItem(measurement)
+                        MedicionItem(
+                            medicion = measurement,
+                            puedeEditar = usuario.rol.puedeRegistrarMediciones(),
+                            onEditar = { medicionEnEdicion = measurement.id }
+                        )
                     }
                 }
             }
         }
+    }
+
+    val medicionEditada = state.mediciones.firstOrNull { it.id == medicionEnEdicion }
+    if (medicionEditada != null && usuario.rol.puedeRegistrarMediciones()) {
+        EditarMedicionDialog(
+            medicion = medicionEditada,
+            onDismiss = { medicionEnEdicion = null },
+            onSave = { value ->
+                historialViewModel.actualizarMedicion(medicionEditada.id, value) { saved, status ->
+                    medicionEnEdicion = null
+                    mensaje = if (saved) {
+                        "Medición actualizada localmente."
+                    } else {
+                        "No se pudo actualizar. Revisa el rango permitido (0 a 20 mg/L) y tu acceso al punto."
+                    }
+                    if (saved && status != null && status != EstadoCloro.NORMAL) {
+                        notificar(
+                            puntoId,
+                            "Punto $puntoId: ${formatearNivel(value)} mg/L (${status.name.lowercase()})."
+                        )
+                    }
+                }
+            }
+        )
     }
 
     if (mostrarFormulario && usuario.rol.puedeRegistrarMediciones()) {
@@ -114,7 +143,11 @@ fun HistorialScreen(
 }
 
 @Composable
-private fun MedicionItem(medicion: Medicion) {
+private fun MedicionItem(
+    medicion: Medicion,
+    puedeEditar: Boolean,
+    onEditar: () -> Unit
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -131,8 +164,50 @@ private fun MedicionItem(medicion: Medicion) {
             if (!medicion.sincronizada) {
                 Text("Pendiente de sincronización", color = MaterialTheme.colorScheme.secondary)
             }
+            if (puedeEditar) {
+                TextButton(onClick = onEditar) { Text("Editar medición") }
+            }
         }
     }
+}
+
+@Composable
+private fun EditarMedicionDialog(
+    medicion: Medicion,
+    onDismiss: () -> Unit,
+    onSave: (Double) -> Unit
+) {
+    var rawValue by rememberSaveable(medicion.id) {
+        mutableStateOf(formatearNivel(medicion.nivelCloro))
+    }
+    var error by rememberSaveable(medicion.id) { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar medición") },
+        text = {
+            CampoValidado(
+                value = rawValue,
+                onValueChange = { rawValue = it.replace(',', '.'); error = null },
+                label = "Cloro libre (mg/L)",
+                leadingIcon = Icons.Default.Edit,
+                errorMessage = error,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+        },
+        confirmButton = {
+            Button(onClick = {
+                val value = ValidacionFormulario.validarMedicion(rawValue)
+                if (value == null) {
+                    error = ValidacionFormulario.MENSAJE_MEDICION_INVALIDA
+                } else {
+                    onSave(value)
+                }
+            }) {
+                Text("Guardar cambios")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
 }
 
 @Composable

@@ -39,11 +39,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 
-class LocalCloroRepository(context: Context) : CloroRepository {
+class LocalCloroRepository internal constructor(
+    context: Context,
+    private val database: CloroLocalDatabase = CloroLocalDatabase.getInstance(context.applicationContext),
+    private val apiClient: CloroApiClient = CloroApiClient(context.applicationContext),
+    private val syncStore: ApiSyncStore = ApiSyncStore(context.applicationContext)
+) : CloroRepository {
     private val appContext = context.applicationContext
-    private val database = CloroLocalDatabase.getInstance(appContext)
-    private val apiClient = CloroApiClient(appContext)
-    private val syncStore = ApiSyncStore(appContext)
 
     override fun obtenerGranjas(): Flow<List<Granja>> = observar {
         database.obtenerGranjas(null).map { Granja(it.first, it.second) }
@@ -162,6 +164,23 @@ class LocalCloroRepository(context: Context) : CloroRepository {
         return saved
     }
 
+    fun actualizarMedicion(
+        medicionId: Int,
+        nivel: Double,
+        usuarioId: Long?,
+        granjasPermitidas: List<Int>
+    ): Boolean {
+        if (usuarioId == null) return false
+        val saved = database.actualizarMedicion(
+            medicionId.toLong(),
+            nivel,
+            usuarioId,
+            granjasPermitidas
+        )
+        if (saved && apiClient.tokenStore.token != null) programarSincronizacion(granjasPermitidas)
+        return saved
+    }
+
     fun registrarAccion(
         alertaId: Long,
         descripcion: String,
@@ -263,22 +282,18 @@ class LocalCloroRepository(context: Context) : CloroRepository {
                             continue
                         }
                         for (measurement in pending) {
-                            val response = apiClient.service.registrarMedicion(
-                                ApiMedicionRequest(
-                                    remotePoint.id,
-                                    normalizarNivelCloro(measurement.valor),
-                                    measurement.fechaHora
-                                )
-                            ).execute()
-                            val remoteMeasurementId = response.body()?.id
-                            if (response.isSuccessful && remoteMeasurementId != null) {
-                                if (syncStore.markMeasurementSynced(measurement.id, remoteMeasurementId)) {
-                                    database.marcarMedicionSincronizada(measurement.id)
-                                } else {
-                                    Log.w(TAG, "No se pudo guardar la relación de la medición ${measurement.id}.")
-                                    allSynced = false
-                                }
+                            val remoteMeasurementId = syncStore.remoteMeasurementId(measurement.id)
+                            val request = ApiMedicionRequest(
+                                remotePoint.id,
+                                normalizarNivelCloro(measurement.valor),
+                                measurement.fechaHora
+                            )
+                            val response = if (remoteMeasurementId == null) {
+                                apiClient.service.registrarMedicion(request).execute()
                             } else {
+                                apiClient.service.actualizarMedicion(remoteMeasurementId, request).execute()
+                            }
+                            if (!response.isSuccessful) {
                                 val errorDetail = response.errorBody()?.string()?.take(500).orEmpty()
                                 Log.w(
                                     TAG,
@@ -287,6 +302,18 @@ class LocalCloroRepository(context: Context) : CloroRepository {
                                 )
                                 return false
                             }
+                            if (remoteMeasurementId == null) {
+                                val createdMeasurementId = response.body()?.id
+                                if (
+                                    createdMeasurementId == null ||
+                                    !syncStore.markMeasurementSynced(measurement.id, createdMeasurementId)
+                                ) {
+                                    Log.w(TAG, "No se pudo guardar la relación de la medición ${measurement.id}.")
+                                    allSynced = false
+                                    continue
+                                }
+                            }
+                            database.marcarMedicionSincronizada(measurement.id)
                         }
                     }
                 }

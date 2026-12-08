@@ -67,4 +67,27 @@ class HistorialViewModel(application: Application) : AndroidViewModel(applicatio
             onCompleted(result.first, result.second)
         }
     }
+
+    fun actualizarMedicion(
+        medicionId: Int,
+        nivel: Double,
+        onCompleted: (Boolean, EstadoCloro?) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val saved = repository.actualizarMedicion(
+                    medicionId,
+                    nivel,
+                    usuarioId,
+                    granjasPermitidas
+                )
+                saved to if (saved) {
+                    puntoActual?.let { repository.estadoMedicion(it, nivel, granjasPermitidas) }
+                } else {
+                    null
+                }
+            }
+            onCompleted(result.first, result.second)
+        }
+    }
 }

@@ -87,6 +87,12 @@ interface CloroApi {
     @POST("api/v1/mediciones")
     fun registrarMedicion(@Body request: ApiMedicionRequest): retrofit2.Call<ApiMedicionResponse>
 
+    @PUT("api/v1/mediciones/{id}")
+    fun actualizarMedicion(
+        @Path("id") id: Long,
+        @Body request: ApiMedicionRequest
+    ): retrofit2.Call<ApiMedicionResponse>
+
     @GET("api/v1/alertas")
     fun alertas(): retrofit2.Call<List<ApiAlerta>>
 
@@ -116,7 +122,10 @@ class ApiTokenStore(context: Context) {
         }
 }
 
-class CloroApiClient(context: Context) {
+class CloroApiClient(
+    context: Context,
+    baseUrl: String = BuildConfig.API_BASE_URL
+) {
     val tokenStore = ApiTokenStore(context)
     val service: CloroApi
 
@@ -131,7 +140,7 @@ class CloroApiClient(context: Context) {
             .addInterceptor(authInterceptor)
             .build()
         service = Retrofit.Builder()
-            .baseUrl(BuildConfig.API_BASE_URL)
+            .baseUrl(baseUrl)
             .client(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
