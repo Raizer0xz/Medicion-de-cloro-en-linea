@@ -32,12 +32,13 @@ Backend:
 Android:
 
 ```powershell
-.\gradlew.bat :app:check :app:jacocoDebugUnitTestReport :app:jacocoDomainRulesReport
+.\gradlew.bat :app:check :app:jacocoAllTestsReport :app:jacocoDomainRulesReport
 ```
 
-- El reporte global se genera en `app/build/reports/jacoco/jacocoDebugUnitTestReport/html/index.html`.
+- `jacocoAllTestsReport` combina las pruebas unitarias y las instrumentadas; estas últimas requieren un dispositivo Android conectado con depuración USB.
+- El reporte global se genera en `app/build/reports/jacoco/jacocoAllTestsReport/html/index.html`.
 - Las reglas de dominio (validaciones, rangos de cloro, permisos y coordenadas/clima) tienen un control separado del 80 % y su reporte queda en `app/build/reports/jacoco/jacocoDomainRulesReport/html/index.html`.
-- En la última ejecución, las reglas de dominio alcanzaron **96,63 % (86/89 líneas)**. El reporte global de Android mostró **2,87 % (116/4048 líneas)**; por tanto, el requisito de 80 % para toda la app todavía no está cumplido si la pauta mide el módulo completo.
+- En la última ejecución, las reglas de dominio alcanzaron **96,63 % (86/89 líneas)** y pasaron su control del 80 %. El reporte global alcanzó **53,9 % (2234/4145 líneas)**; si la pauta exige 80 % en toda la app, aún faltan cubrir al menos **1082 líneas**. Las 21 pruebas instrumentadas pasaron en el Moto G9 Play.
 
 ## APK release firmado
 
