@@ -2,6 +2,18 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    id("jacoco")
+}
+
+val releaseSigningProperties = listOf(
+    "RELEASE_STORE_FILE",
+    "RELEASE_STORE_PASSWORD",
+    "RELEASE_KEY_ALIAS",
+    "RELEASE_KEY_PASSWORD"
+).map { providers.gradleProperty(it).orNull }
+val releaseSigningConfigured = releaseSigningProperties.all { !it.isNullOrBlank() }
+require(releaseSigningConfigured || releaseSigningProperties.all { it.isNullOrBlank() }) {
+    "Configura las cuatro propiedades de firma release o ninguna."
 }
 
 android {
@@ -25,7 +37,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+        }
         release {
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                 enable = false
             }
@@ -38,6 +56,16 @@ android {
     buildFeatures {
         buildConfig = true
         compose = true
+    }
+    if (releaseSigningConfigured) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(requireNotNull(releaseSigningProperties[0]))
+                storePassword = requireNotNull(releaseSigningProperties[1])
+                keyAlias = requireNotNull(releaseSigningProperties[2])
+                keyPassword = requireNotNull(releaseSigningProperties[3])
+            }
+        }
     }
 }
 
@@ -76,4 +104,107 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoReport>("jacocoDebugUnitTestReport") {
+    dependsOn("testDebugUnitTest")
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+
+    val kotlinClasses = layout.buildDirectory.dir(
+        "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+    )
+    val javaClasses = layout.buildDirectory.dir(
+        "intermediates/javac/debug/compileDebugJavaWithJavac/classes"
+    )
+    classDirectories.setFrom(
+        fileTree(kotlinClasses) {
+            exclude("**/R.class", "**/R\$*.class", "**/BuildConfig.*", "**/Manifest*.*")
+        },
+        fileTree(javaClasses) {
+            exclude("**/R.class", "**/R\$*.class", "**/BuildConfig.*", "**/Manifest*.*")
+        }
+    )
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+        }
+    )
+}
+
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoCoverageVerification>(
+    "jacocoDomainRulesVerification"
+) {
+    dependsOn("testDebugUnitTest")
+
+    val kotlinClasses = layout.buildDirectory.dir(
+        "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+    )
+    classDirectories.setFrom(
+        fileTree(kotlinClasses) {
+            include(
+                "**/domain/model/ClimaKt.class",
+                "**/domain/model/CoordenadasClima*.class",
+                "**/domain/model/ModelosKt.class",
+                "**/domain/model/RangoCloro.class",
+                "**/domain/model/UsuarioErrores.class",
+                "**/domain/model/ValidacionFormulario.class",
+                "**/domain/model/ValidacionUsuario.class"
+            )
+        }
+    )
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+        }
+    )
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.80".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn("jacocoDomainRulesVerification")
+}
+
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoReport>("jacocoDomainRulesReport") {
+    dependsOn("testDebugUnitTest")
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+
+    val kotlinClasses = layout.buildDirectory.dir(
+        "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+    )
+    classDirectories.setFrom(
+        fileTree(kotlinClasses) {
+            include(
+                "**/domain/model/ClimaKt.class",
+                "**/domain/model/CoordenadasClima*.class",
+                "**/domain/model/ModelosKt.class",
+                "**/domain/model/RangoCloro.class",
+                "**/domain/model/UsuarioErrores.class",
+                "**/domain/model/ValidacionFormulario.class",
+                "**/domain/model/ValidacionUsuario.class"
+            )
+        }
+    )
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+        }
+    )
 }
