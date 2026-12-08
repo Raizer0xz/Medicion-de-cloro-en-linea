@@ -1,0 +1,39 @@
+package com.example.medicindecloroenlnea
+
+import com.example.medicindecloroenlnea.domain.model.RolUsuario
+import com.example.medicindecloroenlnea.domain.model.puedeAdministrarPuntos
+import com.example.medicindecloroenlnea.domain.model.puedeCerrarAlertas
+import com.example.medicindecloroenlnea.domain.model.puedeGestionarAccionesCorrectivas
+import com.example.medicindecloroenlnea.domain.model.puedeRegistrarMediciones
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RolUsuarioPermisosTest {
+    @Test
+    fun auditorPuedeConsultarPeroNoModificar() {
+        assertFalse(RolUsuario.AUDITOR.puedeRegistrarMediciones())
+        assertFalse(RolUsuario.AUDITOR.puedeGestionarAccionesCorrectivas())
+        assertFalse(RolUsuario.AUDITOR.puedeCerrarAlertas())
+        assertFalse(RolUsuario.AUDITOR.puedeAdministrarPuntos())
+    }
+
+    @Test
+    fun operarioPuedeRegistrarMedicionesPeroNoGestionarAlertas() {
+        assertTrue(RolUsuario.OPERARIO.puedeRegistrarMediciones())
+        assertFalse(RolUsuario.OPERARIO.puedeGestionarAccionesCorrectivas())
+        assertFalse(RolUsuario.OPERARIO.puedeCerrarAlertas())
+        assertFalse(RolUsuario.OPERARIO.puedeAdministrarPuntos())
+    }
+
+    @Test
+    fun supervisionYJefaturaGestionanAccionesYAlertas() {
+        listOf(RolUsuario.SUPERVISOR, RolUsuario.JEFATURA).forEach { rol ->
+            assertTrue(rol.puedeRegistrarMediciones())
+            assertTrue(rol.puedeGestionarAccionesCorrectivas())
+            assertTrue(rol.puedeCerrarAlertas())
+        }
+        assertFalse(RolUsuario.SUPERVISOR.puedeAdministrarPuntos())
+        assertTrue(RolUsuario.JEFATURA.puedeAdministrarPuntos())
+    }
+}

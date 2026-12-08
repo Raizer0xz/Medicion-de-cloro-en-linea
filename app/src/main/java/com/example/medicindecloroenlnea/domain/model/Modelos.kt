@@ -5,7 +5,16 @@ import java.math.RoundingMode
 
 enum class EstadoCloro { NORMAL, ADVERTENCIA, CRITICO }
 enum class DireccionDesviacion { INSUFICIENTE, EXCESIVO }
-enum class RolUsuario { OPERARIO, SUPERVISOR, JEFATURA }
+enum class RolUsuario { OPERARIO, SUPERVISOR, JEFATURA, AUDITOR }
+
+fun RolUsuario.puedeRegistrarMediciones(): Boolean = this != RolUsuario.AUDITOR
+
+fun RolUsuario.puedeGestionarAccionesCorrectivas(): Boolean =
+    this == RolUsuario.SUPERVISOR || this == RolUsuario.JEFATURA
+
+fun RolUsuario.puedeCerrarAlertas(): Boolean = puedeGestionarAccionesCorrectivas()
+
+fun RolUsuario.puedeAdministrarPuntos(): Boolean = this == RolUsuario.JEFATURA
 
 data class RangoCloro(
     val criticoBajo: Double = 2.0,

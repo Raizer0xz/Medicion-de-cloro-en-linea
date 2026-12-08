@@ -36,6 +36,7 @@ import com.example.medicindecloroenlnea.domain.model.EstadoCloro
 import com.example.medicindecloroenlnea.domain.model.Medicion
 import com.example.medicindecloroenlnea.domain.model.UsuarioUiState
 import com.example.medicindecloroenlnea.domain.model.formatearNivel
+import com.example.medicindecloroenlnea.domain.model.puedeRegistrarMediciones
 import com.example.medicindecloroenlnea.ui.viewmodels.HistorialViewModel
 import com.example.medicindecloroenlnea.ui.notifications.NotificacionesCloro
 
@@ -70,7 +71,9 @@ fun HistorialScreen(
                 "Cloro libre en mg/L. Los datos se guardan en este dispositivo y quedan pendientes de sincronización.",
                 style = MaterialTheme.typography.bodyMedium
             )
-            Button(onClick = { mostrarFormulario = true }) { Text("Registrar medición") }
+            if (usuario.rol.puedeRegistrarMediciones()) {
+                Button(onClick = { mostrarFormulario = true }) { Text("Registrar medición") }
+            }
             mensaje?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
 
             if (state.cargando) {
@@ -87,7 +90,7 @@ fun HistorialScreen(
         }
     }
 
-    if (mostrarFormulario) {
+    if (mostrarFormulario && usuario.rol.puedeRegistrarMediciones()) {
         NuevaMedicionDialog(
             onDismiss = { mostrarFormulario = false },
             onSave = { value ->

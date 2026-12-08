@@ -23,6 +23,7 @@ import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.EstadoCloro
 import com.example.medicindecloroenlnea.domain.model.calcularEstado
 import com.example.medicindecloroenlnea.domain.model.normalizarNivelCloro
+import com.example.medicindecloroenlnea.domain.model.puedeRegistrarMediciones
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -128,9 +129,11 @@ class LocalCloroRepository(context: Context) : CloroRepository {
     ): UsuarioAutenticado? {
         val user = database.registrarUsuario(nombre, correo, direccion, clave, rol, granjasIds)
             ?: return null
-        if (rol == RolUsuario.OPERARIO) {
+        if (rol == RolUsuario.OPERARIO || rol == RolUsuario.AUDITOR) {
             registrarEnBackend(user, clave)
-            if (apiClient.tokenStore.token != null) programarSincronizacion(user.granjasIds)
+            if (rol.puedeRegistrarMediciones() && apiClient.tokenStore.token != null) {
+                programarSincronizacion(user.granjasIds)
+            }
         }
         return user
     }
@@ -139,7 +142,9 @@ class LocalCloroRepository(context: Context) : CloroRepository {
         apiClient.tokenStore.token = null
         val user = database.autenticar(correo, clave) ?: return null
         autenticarEnBackend(user, clave)
-        if (apiClient.tokenStore.token != null) programarSincronizacion(user.granjasIds)
+        if (user.rol.puedeRegistrarMediciones() && apiClient.tokenStore.token != null) {
+            programarSincronizacion(user.granjasIds)
+        }
         return user
     }
 
@@ -444,7 +449,10 @@ class LocalCloroRepository(context: Context) : CloroRepository {
             ).execute()
             if (response.isSuccessful) {
                 apiClient.tokenStore.token = response.body()?.token
-            } else if (response.code() == 401 && user.rol == RolUsuario.OPERARIO) {
+            } else if (
+                response.code() == 401 &&
+                (user.rol == RolUsuario.OPERARIO || user.rol == RolUsuario.AUDITOR)
+            ) {
                 registrarEnBackend(user, clave)
             } else {
                 Log.i(TAG, "El backend rechazó el login (HTTP ${response.code()}); se mantiene el acceso local.")

@@ -13,6 +13,7 @@ import com.example.medicindecloroenlnea.domain.model.RangoCloro
 import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.calcularDireccion
 import com.example.medicindecloroenlnea.domain.model.calcularEstado
+import com.example.medicindecloroenlnea.domain.model.puedeAdministrarPuntos
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -157,7 +158,7 @@ class GestionPuntosRepository(context: Context) {
         granjaId: Int
     ): Boolean =
         usuarioId != null &&
-            (rol == RolUsuario.SUPERVISOR || rol == RolUsuario.JEFATURA) &&
+            rol.puedeAdministrarPuntos() &&
             granjaId in granjasPermitidas
 
     private fun datosValidos(

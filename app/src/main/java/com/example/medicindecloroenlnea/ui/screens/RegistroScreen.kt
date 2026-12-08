@@ -111,21 +111,24 @@ fun RegistroScreen(
             )
 
             Text("Rol de demostración", style = MaterialTheme.typography.titleMedium)
-            RolUsuario.entries.forEach { rol ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(
-                        selected = usuario.rol == rol,
-                        onClick = { usuarioViewModel.actualizarRol(rol) }
-                    )
-                    Text(
-                        text = when (rol) {
-                            RolUsuario.OPERARIO -> "Operario"
-                            RolUsuario.SUPERVISOR -> "Supervisor"
-                            RolUsuario.JEFATURA -> "Jefatura"
-                        }
-                    )
+            RolUsuario.entries
+                .filter { it == RolUsuario.OPERARIO || it == RolUsuario.AUDITOR }
+                .forEach { rol ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = usuario.rol == rol,
+                            onClick = { usuarioViewModel.actualizarRol(rol) }
+                        )
+                        Text(
+                            text = when (rol) {
+                                RolUsuario.OPERARIO -> "Operario"
+                                RolUsuario.SUPERVISOR -> "Supervisor"
+                                RolUsuario.JEFATURA -> "Jefatura"
+                                RolUsuario.AUDITOR -> "Auditor (solo lectura)"
+                            }
+                        )
+                    }
                 }
-            }
             Text("Granjas asignadas", style = MaterialTheme.typography.titleMedium)
             listOf(
                 1 to "Granja Los Aromos",

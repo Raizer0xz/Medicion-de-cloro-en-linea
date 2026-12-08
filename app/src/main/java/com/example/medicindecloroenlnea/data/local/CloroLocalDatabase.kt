@@ -12,6 +12,9 @@ import com.example.medicindecloroenlnea.domain.model.RangoCloro
 import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.calcularDireccion
 import com.example.medicindecloroenlnea.domain.model.calcularEstado
+import com.example.medicindecloroenlnea.domain.model.puedeCerrarAlertas
+import com.example.medicindecloroenlnea.domain.model.puedeGestionarAccionesCorrectivas
+import com.example.medicindecloroenlnea.domain.model.puedeRegistrarMediciones
 import java.security.SecureRandom
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -467,6 +470,10 @@ class CloroLocalDatabase private constructor(context: Context) :
     fun registrarMedicion(puntoId: Int, nivel: Double, usuarioId: Long?): Boolean {
         if (!nivel.isFinite() || nivel < 0.0 || nivel > MAX_NIVEL) return false
         val db = writableDatabase
+        if (
+            usuarioId != null &&
+            obtenerRolUsuario(db, usuarioId)?.puedeRegistrarMediciones() != true
+        ) return false
         if (usuarioId != null) {
             val permitted = db.rawQuery(
                 """SELECT EXISTS(SELECT 1 FROM usuario_granjas ug
@@ -551,6 +558,19 @@ class CloroLocalDatabase private constructor(context: Context) :
         return true
     }
 
+    private fun obtenerRolUsuario(db: SQLiteDatabase, usuarioId: Long): RolUsuario? =
+        db.query(
+            "usuarios",
+            arrayOf("rol"),
+            "id = ?",
+            arrayOf(usuarioId.toString()),
+            null,
+            null,
+            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) RolUsuario.valueOf(cursor.getString(0)) else null
+        }
+
     fun registrarAccion(
         alertaId: Long,
         descripcion: String,
@@ -560,8 +580,9 @@ class CloroLocalDatabase private constructor(context: Context) :
         granjasPermitidas: List<Int>
     ): Boolean {
         if (descripcion.isBlank() || responsable.isBlank()) return false
-        if (!alertaPerteneceAGranja(alertaId, granjasPermitidas, usuarioId)) return false
         val db = writableDatabase
+        if (obtenerRolUsuario(db, usuarioId)?.puedeGestionarAccionesCorrectivas() != true) return false
+        if (!alertaPerteneceAGranja(alertaId, granjasPermitidas, usuarioId)) return false
         db.beginTransaction()
         val result: Long
         try {
@@ -604,20 +625,8 @@ class CloroLocalDatabase private constructor(context: Context) :
 
     fun cerrarAlerta(alertaId: Long, usuarioId: Long): Boolean {
         val db = writableDatabase
-        val roleCursor = db.query(
-            "usuarios",
-            arrayOf("rol"),
-            "id = ?",
-            arrayOf(usuarioId.toString()),
-            null,
-            null,
-            null
-        )
-        val role = roleCursor.use { cursor ->
-            if (!cursor.moveToFirst()) return false
-            RolUsuario.valueOf(cursor.getString(0))
-        }
-        if (role != RolUsuario.SUPERVISOR && role != RolUsuario.JEFATURA) return false
+        val role = obtenerRolUsuario(db, usuarioId) ?: return false
+        if (!role.puedeCerrarAlertas()) return false
         if (!alertaPerteneceAGranja(alertaId, null, usuarioId)) return false
 
         val alertCursor = db.rawQuery(
