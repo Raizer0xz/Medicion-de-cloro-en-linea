@@ -48,3 +48,6 @@ Reemplaza la IP de ejemplo por la del computador y vuelve a compilar/ejecutar la
 app. El teléfono debe poder alcanzar el puerto 8080 y el firewall debe permitir
 la conexión. El tráfico HTTP sin cifrar se habilita solo para la variante
 `debug`; para producción se debe configurar HTTPS.
+
+La implementación de Clientes usada en la parcial 3 se conserva como referencia
+en `docs/referencia/parcial-3-clientes/`; no forma parte del flujo activo.
