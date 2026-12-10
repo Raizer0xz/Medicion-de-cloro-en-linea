@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.medicindecloroenlnea.BuildConfig
 import com.example.medicindecloroenlnea.ui.components.CampoValidado
 import com.example.medicindecloroenlnea.domain.model.ValidacionFormulario
 import com.example.medicindecloroenlnea.ui.viewmodels.UsuarioViewModel
@@ -37,11 +39,11 @@ fun InicioSesionScreen(
     onCrearCuenta: () -> Unit
 ) {
     var correo by rememberSaveable { mutableStateOf("") }
-    var clave by rememberSaveable { mutableStateOf("") }
+    var clave by remember { mutableStateOf("") }
     var errorCorreo by rememberSaveable { mutableStateOf<String?>(null) }
     var errorClave by rememberSaveable { mutableStateOf<String?>(null) }
     var errorOperacion by rememberSaveable { mutableStateOf<String?>(null) }
-    var iniciandoSesion by rememberSaveable { mutableStateOf(false) }
+    var iniciandoSesion by remember { mutableStateOf(false) }
 
     Scaffold { innerPadding ->
         Column(
@@ -57,7 +59,8 @@ fun InicioSesionScreen(
                 style = MaterialTheme.typography.headlineMedium
             )
             Text(
-                text = "Inicia sesión con una cuenta registrada en este dispositivo.",
+                text = if (BuildConfig.CLORO_DEMO_LOCAL) "Inicia sesión con una cuenta local."
+                    else "Inicia sesión con tu cuenta de medición de cloro.",
                 style = MaterialTheme.typography.bodyMedium
             )
             CampoValidado(
@@ -112,6 +115,7 @@ fun InicioSesionScreen(
                         usuarioViewModel.iniciarSesion(correo, clave) { autenticado, error ->
                             iniciandoSesion = false
                             if (autenticado) {
+                                clave = ""
                                 errorCorreo = null
                                 errorClave = null
                                 errorOperacion = null
@@ -141,6 +145,7 @@ fun InicioSesionScreen(
             }
             TextButton(
                 onClick = onCrearCuenta,
+                enabled = !iniciandoSesion,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Crear cuenta")

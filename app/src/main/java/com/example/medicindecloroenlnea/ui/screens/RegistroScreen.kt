@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.medicindecloroenlnea.BuildConfig
+import com.example.medicindecloroenlnea.domain.model.Granja
 import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.ui.components.CampoValidado
 import com.example.medicindecloroenlnea.ui.viewmodels.UsuarioViewModel
@@ -49,7 +52,11 @@ fun RegistroScreen(
 ) {
     val usuario by usuarioViewModel.uiState.collectAsState()
     val errores by usuarioViewModel.errores.collectAsState()
+    val granjasRegistro by usuarioViewModel.granjasRegistro.collectAsState()
     var errorRegistro by remember { mutableStateOf<String?>(null) }
+    var registrando by remember { mutableStateOf(false) }
+    val demo = BuildConfig.CLORO_DEMO_LOCAL
+    LaunchedEffect(usuarioViewModel) { usuarioViewModel.cargarGranjasRegistro() }
 
     Scaffold { innerPadding ->
         Column(
@@ -110,8 +117,10 @@ fun RegistroScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
             )
 
-            Text("Rol de demostración", style = MaterialTheme.typography.titleMedium)
-            RolUsuario.entries.forEach { rol ->
+            Text("Rol", style = MaterialTheme.typography.titleMedium)
+            val roles = if (demo) RolUsuario.entries.filter { it != RolUsuario.AUDITOR }
+                else listOf(RolUsuario.OPERARIO, RolUsuario.AUDITOR)
+            roles.forEach { rol ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = usuario.rol == rol,
@@ -122,16 +131,23 @@ fun RegistroScreen(
                             RolUsuario.OPERARIO -> "Operario"
                             RolUsuario.SUPERVISOR -> "Supervisor"
                             RolUsuario.JEFATURA -> "Jefatura"
+                            RolUsuario.AUDITOR -> "Auditor"
                         }
                     )
                 }
             }
             Text("Granjas asignadas", style = MaterialTheme.typography.titleMedium)
-            listOf(
-                1 to "Granja Los Aromos",
-                2 to "Granja El Roble",
-                3 to "Granja Santa Rosa"
-            ).forEach { (id, name) ->
+            if (granjasRegistro.cargando) Text("Cargando granjas…")
+            granjasRegistro.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = usuarioViewModel::cargarGranjasRegistro) { Text("Reintentar") }
+            }
+            val granjas = if (demo) listOf(
+                Granja(1, "Granja Los Aromos"),
+                Granja(2, "Granja El Roble"),
+                Granja(3, "Granja Santa Rosa")
+            ) else granjasRegistro.granjas
+            granjas.forEach { (id, name) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = id in usuario.granjasIds,
@@ -171,7 +187,9 @@ fun RegistroScreen(
             Button(
                 onClick = {
                     if (usuarioViewModel.validarFormulario()) {
+                        registrando = true
                         usuarioViewModel.registrarUsuario { registrado, error ->
+                            registrando = false
                             if (registrado) {
                                 errorRegistro = null
                                 onRegistroExitoso()
@@ -181,12 +199,14 @@ fun RegistroScreen(
                         }
                     }
                 },
+                enabled = !registrando && granjas.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Continuar")
+                Text(if (registrando) "Creando cuenta…" else "Continuar")
             }
             TextButton(
                 onClick = onIniciarSesion,
+                enabled = !registrando,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("¿Ya tienes cuenta? Iniciar sesión")

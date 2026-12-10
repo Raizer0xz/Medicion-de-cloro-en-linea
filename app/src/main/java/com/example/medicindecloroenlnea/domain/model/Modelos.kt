@@ -2,7 +2,7 @@ package com.example.medicindecloroenlnea.domain.model
 
 enum class EstadoCloro { NORMAL, ADVERTENCIA, CRITICO }
 enum class DireccionDesviacion { INSUFICIENTE, EXCESIVO }
-enum class RolUsuario { OPERARIO, SUPERVISOR, JEFATURA }
+enum class RolUsuario { OPERARIO, SUPERVISOR, JEFATURA, AUDITOR }
 
 data class RangoCloro(
     val criticoBajo: Double = 2.0,

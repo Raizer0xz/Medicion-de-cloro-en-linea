@@ -4,12 +4,18 @@ import android.app.Application
 import android.database.sqlite.SQLiteException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.medicindecloroenlnea.BuildConfig
+import com.example.medicindecloroenlnea.data.remote.SesionApi
+import com.example.medicindecloroenlnea.data.repository.CloroRemotoRepository
 import com.example.medicindecloroenlnea.data.repository.LocalCloroRepository
+import com.example.medicindecloroenlnea.data.repository.ResultadoApi
+import com.example.medicindecloroenlnea.domain.model.Granja
 import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.UsuarioErrores
 import com.example.medicindecloroenlnea.domain.model.UsuarioUiState
 import com.example.medicindecloroenlnea.domain.model.ValidacionUsuario
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +24,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 class UsuarioViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = LocalCloroRepository(application)
+    private val repository by lazy { LocalCloroRepository(application) }
+    private val remoto = CloroRemotoRepository()
+    private val _token = MutableStateFlow<String?>(null)
+    val token = _token.asStateFlow()
+
+    private val _granjasRegistro = MutableStateFlow(GranjasRegistroUiState())
+    val granjasRegistro = _granjasRegistro.asStateFlow()
+    private var cargaGranjas: Job? = null
+    private var operacionSesion: Job? = null
     private val _uiState = MutableStateFlow(UsuarioUiState())
     val uiState: StateFlow<UsuarioUiState> = _uiState.asStateFlow()
 
@@ -26,6 +40,23 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     val errores: StateFlow<UsuarioErrores> = _errores.asStateFlow()
 
     private var intentoDeEnvio = false
+
+    fun cargarGranjasRegistro() {
+        if (BuildConfig.CLORO_DEMO_LOCAL || cargaGranjas?.isActive == true) return
+        _granjasRegistro.value = GranjasRegistroUiState(cargando = true)
+        cargaGranjas = viewModelScope.launch {
+            _granjasRegistro.value = when (val respuesta = remoto.granjasRegistro()) {
+                is ResultadoApi.Exito -> {
+                    actualizarEstado { usuario ->
+                        val ids = respuesta.valor.map(Granja::id)
+                        usuario.copy(granjasIds = usuario.granjasIds.filter { it in ids })
+                    }
+                    GranjasRegistroUiState(granjas = respuesta.valor)
+                }
+                is ResultadoApi.Error -> GranjasRegistroUiState(error = respuesta.mensaje)
+            }
+        }
+    }
 
     fun actualizarNombre(nombre: String) = actualizarEstado { it.copy(nombre = nombre) }
     fun actualizarCorreo(correo: String) = actualizarEstado { it.copy(correo = correo) }
@@ -57,6 +88,10 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val user = _uiState.value
+        if (!BuildConfig.CLORO_DEMO_LOCAL) {
+            autenticarRemoto({ remoto.registrar(user) }, onCompleted)
+            return
+        }
         viewModelScope.launch {
             val result = try {
                 withContext(Dispatchers.IO) {
@@ -84,6 +119,10 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
         clave: String,
         onCompleted: (Boolean, String?) -> Unit
     ) {
+        if (!BuildConfig.CLORO_DEMO_LOCAL) {
+            autenticarRemoto({ remoto.iniciarSesion(correo, clave) }, onCompleted)
+            return
+        }
         viewModelScope.launch {
             val result = try {
                 withContext(Dispatchers.IO) { repository.autenticar(correo, clave) } to null
@@ -98,9 +137,28 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun cerrarSesion() {
+        operacionSesion?.cancel()
+        _token.value = null
         _uiState.value = UsuarioUiState()
         _errores.value = UsuarioErrores()
         intentoDeEnvio = false
+    }
+
+    private fun autenticarRemoto(
+        solicitud: suspend () -> ResultadoApi<SesionApi>,
+        onCompleted: (Boolean, String?) -> Unit
+    ) {
+        if (operacionSesion?.isActive == true) return
+        operacionSesion = viewModelScope.launch {
+            when (val resultado = solicitud()) {
+                is ResultadoApi.Exito -> {
+                    _uiState.value = resultado.valor.usuario.perfil()
+                    _token.value = resultado.valor.token
+                    onCompleted(true, null)
+                }
+                is ResultadoApi.Error -> onCompleted(false, resultado.mensaje)
+            }
+        }
     }
 
     private fun cargarPerfil(user: com.example.medicindecloroenlnea.data.local.UsuarioAutenticado) {
@@ -123,3 +181,9 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     }
 
 }
+
+data class GranjasRegistroUiState(
+    val granjas: List<Granja> = emptyList(),
+    val cargando: Boolean = false,
+    val error: String? = null
+)
