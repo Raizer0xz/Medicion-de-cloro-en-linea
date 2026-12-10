@@ -11,6 +11,12 @@ plugins {
 
 val apiUrl = providers.gradleProperty("CLORO_API_URL").orNull?.trimEnd('/')?.plus('/')
 val demoLocal = providers.gradleProperty("CLORO_DEMO_LOCAL").map(String::toBoolean).orElse(false)
+val archivoFirma = providers.environmentVariable("CLORO_SIGNING_STORE_FILE").orNull
+val claveFirma = providers.environmentVariable("CLORO_SIGNING_PASSWORD").orNull
+val aliasFirma = providers.environmentVariable("CLORO_SIGNING_ALIAS").orElse("cloro-eft").get()
+require((archivoFirma == null) == (claveFirma == null)) {
+    "Configura el archivo y la contraseña de firma juntos."
+}
 if (apiUrl != null) {
     val uri = URI(apiUrl)
     require(uri.scheme == "https" && uri.host != null && uri.rawUserInfo == null &&
@@ -36,15 +42,33 @@ android {
         buildConfigField("String", "CLORO_API_URL", "\"${apiUrl.orEmpty()}\"")
     }
 
+    val firmaEntrega = archivoFirma?.let { ruta ->
+        signingConfigs.create("entrega") {
+            storeFile = file(ruta)
+            storePassword = claveFirma
+            keyAlias = aliasFirma
+            keyPassword = claveFirma
+            storeType = "JKS"
+        }
+    }
+
     buildTypes {
         debug {
             enableUnitTestCoverage = true
             buildConfigField("String", "CLORO_API_URL", "\"${apiUrl ?: "http://10.0.2.2:8080/"}\"")
         }
         release {
+            firmaEntrega?.let { signingConfig = it }
             optimization {
                 enable = false
             }
+        }
+        create("entregaUsb") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".usb"
+            matchingFallbacks += "release"
+            buildConfigField("String", "CLORO_API_URL", "\"http://127.0.0.1:8080/\"")
+            buildConfigField("boolean", "CLORO_DEMO_LOCAL", "false")
         }
     }
     compileOptions {
