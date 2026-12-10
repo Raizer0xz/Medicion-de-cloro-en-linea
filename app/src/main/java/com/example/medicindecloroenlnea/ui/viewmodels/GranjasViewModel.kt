@@ -3,7 +3,9 @@ package com.example.medicindecloroenlnea.ui.viewmodels
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.medicindecloroenlnea.data.repository.CloroRemotoRepository
 import com.example.medicindecloroenlnea.data.repository.LocalCloroRepository
+import com.example.medicindecloroenlnea.data.repository.ResultadoApi
 import com.example.medicindecloroenlnea.domain.model.Granja
 import com.example.medicindecloroenlnea.domain.model.PuntoMedicion
 import kotlinx.coroutines.Job
@@ -25,7 +27,8 @@ data class GranjasUiState(
 )
 
 class GranjasViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = LocalCloroRepository(application)
+    private val repository by lazy { LocalCloroRepository(application) }
+    private val remoto = CloroRemotoRepository()
     private val _uiState = MutableStateFlow(GranjasUiState())
     val uiState: StateFlow<GranjasUiState> = _uiState.asStateFlow()
 
@@ -34,8 +37,19 @@ class GranjasViewModel(application: Application) : AndroidViewModel(application)
     private var jobPendientes: Job? = null
     private var usuarioId: Long? = null
     private var granjasPermitidas: List<Int> = emptyList()
+    private var token: String? = null
+    private var puntosRemotos: List<PuntoMedicion> = emptyList()
 
-    fun configurarAcceso(granjaIds: List<Int>, idUsuario: Long?) {
+    fun configurarAcceso(granjaIds: List<Int>, idUsuario: Long?, tokenApi: String? = null) {
+        if (tokenApi != null) {
+            if (token != tokenApi) {
+                _uiState.value = GranjasUiState()
+                puntosRemotos = emptyList()
+            }
+            token = tokenApi
+            recargar()
+            return
+        }
         if (granjaIds == granjasPermitidas && idUsuario == usuarioId && jobGranjas != null) return
         granjasPermitidas = granjaIds
         usuarioId = idUsuario
@@ -59,6 +73,12 @@ class GranjasViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun seleccionarGranja(granjaId: Int) {
+        if (token != null) {
+            if (_uiState.value.granjas.any { it.id == granjaId }) {
+                mostrarGranjaRemota(granjaId)
+            }
+            return
+        }
         if (granjaId !in granjasPermitidas) return
         _uiState.update { it.copy(granjaSeleccionada = granjaId, cargando = true) }
         jobPuntos?.cancel()
@@ -67,6 +87,40 @@ class GranjasViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { it.copy(puntos = points, cargando = false) }
             }
         }
+    }
+
+    fun recargar() {
+        val autorizacion = token ?: return
+        jobGranjas?.cancel()
+        _uiState.update { it.copy(cargando = true, error = null) }
+        jobGranjas = viewModelScope.launch {
+            when (val granjas = remoto.granjas(autorizacion)) {
+                is ResultadoApi.Error -> mostrarError(granjas.mensaje)
+                is ResultadoApi.Exito -> when (val puntos = remoto.puntos(autorizacion)) {
+                    is ResultadoApi.Error -> mostrarError(puntos.mensaje)
+                    is ResultadoApi.Exito -> {
+                        puntosRemotos = puntos.valor
+                        val seleccion = _uiState.value.granjaSeleccionada
+                            ?.takeIf { id -> granjas.valor.any { it.id == id } }
+                            ?: granjas.valor.firstOrNull()?.id
+                        _uiState.update { it.copy(granjas = granjas.valor) }
+                        mostrarGranjaRemota(seleccion)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mostrarGranjaRemota(granjaId: Int?) {
+        _uiState.update {
+            it.copy(granjaSeleccionada = granjaId,
+                puntos = puntosRemotos.filter { punto -> punto.granjaId == granjaId },
+                cargando = false)
+        }
+    }
+
+    private fun mostrarError(mensaje: String) {
+        _uiState.update { it.copy(cargando = false, error = mensaje) }
     }
 
     fun registrarMedicion(puntoId: Int, valor: Double, onCompleted: (Boolean) -> Unit) {

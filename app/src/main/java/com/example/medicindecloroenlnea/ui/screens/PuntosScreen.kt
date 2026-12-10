@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,14 +29,15 @@ fun PuntosScreen(
     usuario: UsuarioUiState,
     onIrAlHistorial: (Int) -> Unit,
     onGestionarPuntos: () -> Unit = {},
+    token: String? = null,
     viewModel: GranjasViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val windowSizeClass = obtenerWindowSizeClass()
     val notificar = NotificacionesCloro.rememberNotificador()
 
-    LaunchedEffect(usuario.id, usuario.granjasIds) {
-        viewModel.configurarAcceso(usuario.granjasIds, usuario.id)
+    LaunchedEffect(usuario.id, usuario.granjasIds, token) {
+        viewModel.configurarAcceso(usuario.granjasIds, usuario.id, token)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -52,8 +54,17 @@ fun PuntosScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 color = MaterialTheme.colorScheme.error
             )
+            if (token != null) {
+                TextButton(onClick = viewModel::recargar) { Text("Reintentar") }
+            }
         }
-        if (usuario.rol == RolUsuario.SUPERVISOR || usuario.rol == RolUsuario.JEFATURA) {
+        if (token != null && state.cargando) {
+            Text("Cargando puntos…", modifier = Modifier.padding(16.dp))
+        }
+        if (token != null && !state.cargando && state.error == null && state.puntos.isEmpty()) {
+            Text("No hay puntos para esta selección.", modifier = Modifier.padding(16.dp))
+        }
+        if (token == null && (usuario.rol == RolUsuario.SUPERVISOR || usuario.rol == RolUsuario.JEFATURA)) {
             Button(
                 onClick = onGestionarPuntos,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -78,7 +89,7 @@ fun PuntosScreen(
                         state,
                         viewModel::seleccionarGranja,
                         onIrAlHistorial,
-                        onMeasure
+                        onMeasure.takeIf { token == null }
                     )
 
                 WindowWidthSizeClass.Medium ->
@@ -86,7 +97,7 @@ fun PuntosScreen(
                         state,
                         viewModel::seleccionarGranja,
                         onIrAlHistorial,
-                        onMeasure
+                        onMeasure.takeIf { token == null }
                     )
 
                 else ->
@@ -94,7 +105,7 @@ fun PuntosScreen(
                         state,
                         viewModel::seleccionarGranja,
                         onIrAlHistorial,
-                        onMeasure
+                        onMeasure.takeIf { token == null }
                     )
             }
         }

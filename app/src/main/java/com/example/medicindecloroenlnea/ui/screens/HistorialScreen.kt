@@ -34,6 +34,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.medicindecloroenlnea.domain.model.DireccionDesviacion
 import com.example.medicindecloroenlnea.domain.model.EstadoCloro
 import com.example.medicindecloroenlnea.domain.model.Medicion
+import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.UsuarioUiState
 import com.example.medicindecloroenlnea.domain.model.formatearNivel
 import com.example.medicindecloroenlnea.ui.viewmodels.HistorialViewModel
@@ -44,6 +45,7 @@ fun HistorialScreen(
     puntoId: Int,
     usuario: UsuarioUiState,
     onVolver: () -> Unit,
+    token: String? = null,
     historialViewModel: HistorialViewModel = viewModel()
 ) {
     val state by historialViewModel.uiState.collectAsStateWithLifecycle()
@@ -51,8 +53,18 @@ fun HistorialScreen(
     var mostrarFormulario by rememberSaveable(puntoId) { mutableStateOf(false) }
     var mensaje by rememberSaveable(puntoId) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(puntoId, usuario.id, usuario.granjasIds) {
-        historialViewModel.configurar(puntoId, usuario.id, usuario.granjasIds)
+    LaunchedEffect(puntoId, usuario.id, usuario.granjasIds, token) {
+        historialViewModel.configurar(puntoId, usuario.id, usuario.granjasIds, token)
+    }
+    LaunchedEffect(state.medicionConfirmada) {
+        val medicion = state.medicionConfirmada ?: return@LaunchedEffect
+        mostrarFormulario = false
+        mensaje = "Medición guardada en el servidor."
+        historialViewModel.reconocerMedicionConfirmada()
+        if (medicion.estado != EstadoCloro.NORMAL) {
+            notificar(puntoId, "Punto $puntoId: ${formatearNivel(medicion.nivelCloro)} mg/L " +
+                "(${medicion.estado.name.lowercase()}).")
+        }
     }
     Scaffold { innerPadding ->
         Column(
@@ -67,15 +79,25 @@ fun HistorialScreen(
                 TextButton(onClick = onVolver) { Text("Volver") }
             }
             Text(
-                "Cloro libre en mg/L. Los datos se guardan en este dispositivo y quedan pendientes de sincronización.",
+                if (token == null) "Cloro libre en mg/L. Las mediciones se guardan localmente."
+                else "Cloro libre en mg/L. Las mediciones se guardan en el servidor.",
                 style = MaterialTheme.typography.bodyMedium
             )
-            Button(onClick = { mostrarFormulario = true }) { Text("Registrar medición") }
+            if (usuario.rol != RolUsuario.AUDITOR) {
+                Button(
+                    onClick = { mostrarFormulario = true },
+                    enabled = token == null || (!state.cargando && state.errorCarga == null && !state.guardando)
+                ) { Text("Registrar medición") }
+            }
             mensaje?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
+            state.errorCarga?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = historialViewModel::recargar) { Text("Reintentar") }
+            }
 
             if (state.cargando) {
                 Text("Cargando historial...")
-            } else if (state.mediciones.isEmpty()) {
+            } else if (state.mediciones.isEmpty() && state.errorCarga == null) {
                 Text("Aún no hay mediciones para este punto.")
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,8 +112,12 @@ fun HistorialScreen(
     if (mostrarFormulario) {
         NuevaMedicionDialog(
             onDismiss = { mostrarFormulario = false },
+            guardando = state.guardando,
+            errorServidor = state.errorGuardado,
             onSave = { value ->
+                mensaje = null
                 historialViewModel.registrarMedicion(puntoId, value) { saved, status ->
+                    if (token != null) return@registrarMedicion
                     mostrarFormulario = false
                     mensaje = if (saved) {
                         "Medición guardada localmente."
@@ -133,24 +159,32 @@ private fun MedicionItem(medicion: Medicion) {
 }
 
 @Composable
-private fun NuevaMedicionDialog(onDismiss: () -> Unit, onSave: (Double) -> Unit) {
+private fun NuevaMedicionDialog(
+    onDismiss: () -> Unit,
+    guardando: Boolean,
+    errorServidor: String?,
+    onSave: (Double) -> Unit
+) {
     var rawValue by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!guardando) onDismiss() },
         title = { Text("Nueva medición") },
         text = {
-            CampoValidado(
-                value = rawValue,
-                onValueChange = { rawValue = it.replace(',', '.'); error = null },
-                label = "Cloro libre (mg/L)",
-                leadingIcon = Icons.Default.Edit,
-                errorMessage = error,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CampoValidado(
+                    value = rawValue,
+                    onValueChange = { if (!guardando) { rawValue = it.replace(',', '.'); error = null } },
+                    label = "Cloro libre (mg/L)",
+                    leadingIcon = Icons.Default.Edit,
+                    errorMessage = error,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+                errorServidor?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
         },
         confirmButton = {
-            Button(onClick = {
+            Button(enabled = !guardando, onClick = {
                 val value = ValidacionFormulario.validarMedicion(rawValue)
                 if (value == null) {
                     error = ValidacionFormulario.MENSAJE_MEDICION_INVALIDA
@@ -158,9 +192,9 @@ private fun NuevaMedicionDialog(onDismiss: () -> Unit, onSave: (Double) -> Unit)
                     onSave(value)
                 }
             }) {
-                Text("Guardar")
+                Text(if (guardando) "Guardando…" else if (errorServidor != null) "Reintentar" else "Guardar")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !guardando) { Text("Cancelar") } }
     )
 }

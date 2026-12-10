@@ -35,6 +35,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.medicindecloroenlnea.BuildConfig
 import com.example.medicindecloroenlnea.ui.screens.HistorialScreen
 import com.example.medicindecloroenlnea.ui.screens.GestionPuntosScreen
 import com.example.medicindecloroenlnea.ui.screens.AlertasScreen
@@ -56,14 +57,25 @@ fun AppNavigation(
 ) {
     val navController = rememberNavController()
     val usuario by usuarioViewModel.uiState.collectAsStateWithLifecycle()
+    val token by usuarioViewModel.token.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
-    val sectionRoutes = listOf(AppRoutes.Puntos, AppRoutes.Alertas, AppRoutes.Perfil)
-    val isAuthenticatedSection = sectionRoutes.any { it.route == currentRoute }
+    val demoLocal = BuildConfig.CLORO_DEMO_LOCAL
+    val sectionRoutes = if (demoLocal) listOf(AppRoutes.Puntos, AppRoutes.Alertas, AppRoutes.Perfil)
+        else listOf(AppRoutes.Puntos, AppRoutes.Perfil)
+    val autenticado = usuario.id != null && (demoLocal || token != null)
+    val isAuthenticatedSection = autenticado && sectionRoutes.any { it.route == currentRoute }
     val isSecondaryScreen = currentRoute == AppRoutes.GestionPuntos.route ||
         currentRoute == RUTA_DETALLE
+
+    LaunchedEffect(currentRoute, autenticado) {
+        if (!autenticado && currentRoute != null &&
+            currentRoute !in listOf(AppRoutes.Login.route, AppRoutes.Registro.route)) {
+            navegarAlLogin(navController)
+        }
+    }
 
     BackHandler(enabled = isSecondaryScreen) {
         coroutineScope.launch {
@@ -225,6 +237,7 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.ResumenRegistro.route) {
+                    if (!autenticado) return@composable
                     ResumenScreen(
                         usuarioViewModel = usuarioViewModel,
                         onIrAlInicio = {
@@ -236,8 +249,10 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.Puntos.route) {
+                    if (!autenticado) return@composable
                     PuntosScreen(
                         usuario = usuario,
+                        token = token,
                         onIrAlHistorial = { puntoId ->
                             navController.navigate(
                                 AppRoutes.Detalle(puntoId.toString()).buildRoute()
@@ -249,6 +264,7 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.GestionPuntos.route) {
+                    if (!autenticado || !demoLocal) return@composable
                     GestionPuntosScreen(
                         usuario = usuario,
                         onVolver = {
@@ -260,20 +276,24 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.Alertas.route) {
+                    if (!autenticado || !demoLocal) return@composable
                     AlertasScreen(usuario = usuario)
                 }
                 composable(AppRoutes.Perfil.route) {
+                    if (!autenticado) return@composable
                     PerfilScreen(usuarioViewModel = usuarioViewModel)
                 }
                 composable(
                     route = RUTA_DETALLE,
                     arguments = listOf(navArgument("puntoId") { type = NavType.IntType })
                 ) { entry ->
+                    if (!autenticado) return@composable
                     val puntoId = entry.arguments?.getInt("puntoId")
                         ?: return@composable
                     HistorialScreen(
                         puntoId = puntoId,
                         usuario = usuario,
+                        token = token,
                         onVolver = {
                             coroutineScope.launch {
                                 drawerState.close()
@@ -303,7 +323,7 @@ private fun volverAPuntos(navController: NavHostController) {
 
 private fun navegarAlLogin(navController: NavHostController) {
     navController.navigate(AppRoutes.Login.route) {
-        popUpTo(AppRoutes.Puntos.route) { inclusive = true }
+        popUpTo(navController.graph.id) { inclusive = false }
         launchSingleTop = true
         restoreState = false
     }
