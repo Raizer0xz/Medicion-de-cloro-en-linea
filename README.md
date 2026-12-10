@@ -44,3 +44,14 @@ PowerShell:
 ```
 
 El APK se genera en `app\build\outputs\apk\debug\app-debug.apk`.
+
+## Cobertura de pruebas unitarias
+
+```powershell
+.\gradlew.bat :app:verificarCoberturaLogica
+```
+
+La tarea genera el informe JaCoCo de Android y exige al menos el 80 % de
+cobertura de líneas en los paquetes de dominio, ViewModels y repositorios.
+El informe completo de la variante Debug se genera en
+`app/build/reports/coverage/test/debug/index.html`.
