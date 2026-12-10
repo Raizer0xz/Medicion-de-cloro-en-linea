@@ -4,19 +4,34 @@ Aplicación académica para el proyecto de medición de cloro en línea.
 
 ## Flujo actual
 
-1. Si aún no tienes una cuenta, pulsa **Crear cuenta** desde la pantalla de
-   inicio de sesión y completa el registro.
-2. Revisa el resumen del registro y pulsa **Ir al inicio**.
-3. Usa la barra inferior o el menú lateral para navegar entre **Puntos**,
-   **Alertas** y **Perfil**.
-4. Para volver a entrar, inicia sesión con el correo y la contraseña de esa
-   cuenta. Las cuentas se guardan en la base SQLite del dispositivo y persisten
-   al cerrar o reiniciar la aplicación.
+1. Inicia la API y abre la compilación Debug en un emulador Android.
+2. En **Crear cuenta**, elige Operario o Auditor y una granja de la API. También
+   puedes iniciar sesión con una cuenta existente del mismo servidor.
+3. En **Puntos**, selecciona una granja asignada y abre el historial de un punto.
+4. Pulsa **Registrar medición**, ingresa un nivel entre 0 y 20 mg/L y guarda.
+   La medición queda en el servidor y aparece en el historial. El auditor tiene
+   acceso de lectura y puede consultar el historial.
+5. Si la conexión falla durante el guardado, reintenta con el mismo valor.
+   Android conserva la clave de solicitud hasta recibir la confirmación del servidor.
 
-La autenticación es local y académica; no existe un servicio de cuentas en
-línea. Las pantallas de alertas usan mediciones ficticias del repositorio
-académico; el historial y las integraciones reales se agregarán en próximas
-guías.
+La sesión JWT se mantiene en memoria. Usa **Cerrar sesión** para cambiar de cuenta.
+El código fuente de la API está en
+[Backend de medición de cloro](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/feat/preparacion-eft).
+
+| Método | Endpoint | Uso |
+| --- | --- | --- |
+| GET | `/api/v1/auth/granjas` | Granjas disponibles para el registro |
+| POST | `/api/v1/auth/registro`, `/api/v1/auth/login` | Crear cuenta o iniciar sesión |
+| GET | `/api/v1/granjas`, `/api/v1/puntos` | Datos asignados a la cuenta autenticada |
+| GET | `/api/v1/mediciones?puntoId={id}` | Historial del punto |
+| POST | `/api/v1/mediciones` | Registrar con el encabezado `Idempotency-Key` |
+
+## Demostración local
+
+Para utilizar las cuentas y los datos de SQLite en el dispositivo, compila
+con `-PCLORO_DEMO_LOCAL=true`. La administración de puntos y la interfaz de alertas
+con fotos están disponibles en esta modalidad mientras se incorporan al flujo
+con el servidor.
 
 Los perfiles de supervisor y jefatura pueden administrar los puntos asignados
 desde **Puntos**. Un punto nuevo guarda su medición inicial en el historial y
@@ -44,6 +59,13 @@ PowerShell:
 ```
 
 El APK se genera en `app\build\outputs\apk\debug\app-debug.apk`.
+
+La compilación Debug se conecta por defecto a `http://10.0.2.2:8080/`, la
+dirección del equipo anfitrión desde el emulador. Para un servidor accesible en
+un teléfono físico o para una compilación Release, usa
+`-PCLORO_API_URL=https://tu-servidor/`. Para iniciar la API local, sigue las
+instrucciones de MySQL del repositorio del backend y ejecuta
+`.\mvnw.cmd spring-boot:run` desde ese repositorio.
 
 ## Cobertura de pruebas unitarias
 
