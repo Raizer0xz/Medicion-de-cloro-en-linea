@@ -31,7 +31,7 @@ import org.mockito.Mockito
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class FaseDosViewModelsTest {
+class UsuarioGestionPuntosYClimaViewModelsTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val app = Mockito.mock(Application::class.java)
     private val remoto = Mockito.mock(CloroRemotoRepository::class.java)
