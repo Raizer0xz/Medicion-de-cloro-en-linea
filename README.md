@@ -15,6 +15,25 @@ Aplicación académica para el proyecto de medición de cloro en línea.
    Android conserva la clave de solicitud hasta recibir la confirmación del servidor.
 
 La sesión JWT se mantiene en memoria. Usa **Cerrar sesión** para cambiar de cuenta.
+En **Perfil** puedes actualizar tu nombre y dirección. También puedes generar un
+código de recuperación con tu contraseña actual. Guárdalo antes de cerrar sesión.
+Si luego olvidas la contraseña, usa **Olvidé mi contraseña** con ese código.
+Cada código se puede usar una vez y generar uno nuevo reemplaza al anterior.
+
+| Rol | Acceso en el modo conectado |
+| --- | --- |
+| Auditor | Consulta puntos e historial |
+| Operario | Consulta, registra y edita mediciones permitidas |
+| Supervisor | Acceso de operario, registro de acciones correctivas y cierre de alertas verificadas |
+| Jefatura | Administración de puntos y eliminación de mediciones permitidas |
+
+El registro público admite Operario y Auditor. Supervisor y Jefatura se asignan
+administrativamente en la API. Las mediciones asociadas a alertas se protegen
+contra edición y eliminación.
+
+En **Puntos** se muestra el clima de Santiago como referencia regional para
+planificar visitas. La consulta va a Open-Meteo por HTTPS y no envía el JWT,
+identificadores de granjas ni datos del usuario.
 El código fuente de la API está en
 [Backend de medición de cloro](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/feat/preparacion-eft).
 
@@ -25,13 +44,22 @@ El código fuente de la API está en
 | GET | `/api/v1/granjas`, `/api/v1/puntos` | Datos asignados a la cuenta autenticada |
 | GET | `/api/v1/mediciones?puntoId={id}` | Historial del punto |
 | POST | `/api/v1/mediciones` | Registrar con el encabezado `Idempotency-Key` |
+| PUT, DELETE | `/api/v1/mediciones/{id}` | Editar o eliminar una medición |
+| POST, PUT, DELETE | `/api/v1/puntos`, `/api/v1/puntos/{id}` | Administrar puntos como Jefatura |
+| PUT | `/api/v1/usuarios/perfil` | Editar nombre y dirección |
+| POST | `/api/v1/usuarios/perfil/codigo-recuperacion`, `/api/v1/auth/recuperar-clave` | Generar o usar un código de recuperación |
+| GET, POST, PUT | `/api/v1/alertas`, `/api/v1/alertas/{id}/acciones`, `/api/v1/alertas/{id}/cerrar` | Consultar alertas y gestionar acciones correctivas |
+| GET externo | `https://api.open-meteo.com/v1/forecast` | Temperatura y precipitación en Santiago |
 
 ## Demostración local
 
 Para utilizar las cuentas y los datos de SQLite en el dispositivo, compila
-con `-PCLORO_DEMO_LOCAL=true`. La administración de puntos y la interfaz de alertas
-con fotos están disponibles en esta modalidad mientras se incorporan al flujo
-con el servidor.
+con `-PCLORO_DEMO_LOCAL=true`. En esta modalidad, la administración de puntos
+registra una medición inicial y la pantalla de alertas permite probar acciones
+correctivas con fotos en almacenamiento local.
+
+En modo conectado las acciones se guardan como texto en el backend y el cierre
+requiere una acción y una medición posterior en rango normal.
 
 Los perfiles de supervisor y jefatura pueden administrar los puntos asignados
 desde **Puntos**. Un punto nuevo guarda su medición inicial en el historial y
