@@ -52,6 +52,10 @@ fun HistorialScreen(
     val notificar = NotificacionesCloro.rememberNotificador()
     var mostrarFormulario by rememberSaveable(puntoId) { mutableStateOf(false) }
     var mensaje by rememberSaveable(puntoId) { mutableStateOf<String?>(null) }
+    var editarId by rememberSaveable(puntoId) { mutableStateOf<Int?>(null) }
+    var eliminarId by rememberSaveable(puntoId) { mutableStateOf<Int?>(null) }
+    val editando = state.mediciones.firstOrNull { it.id == editarId }
+    val eliminando = state.mediciones.firstOrNull { it.id == eliminarId }
 
     LaunchedEffect(puntoId, usuario.id, usuario.granjasIds, token) {
         historialViewModel.configurar(puntoId, usuario.id, usuario.granjasIds, token)
@@ -65,6 +69,13 @@ fun HistorialScreen(
             notificar(puntoId, "Punto $puntoId: ${formatearNivel(medicion.nivelCloro)} mg/L " +
                 "(${medicion.estado.name.lowercase()}).")
         }
+    }
+    LaunchedEffect(state.mensajeCambio) {
+        val resultado = state.mensajeCambio ?: return@LaunchedEffect
+        editarId = null
+        eliminarId = null
+        mensaje = resultado
+        historialViewModel.limpiarResultadoCambio()
     }
     Scaffold { innerPadding ->
         Column(
@@ -85,7 +96,10 @@ fun HistorialScreen(
             )
             if (usuario.rol != RolUsuario.AUDITOR) {
                 Button(
-                    onClick = { mostrarFormulario = true },
+                    onClick = {
+                        historialViewModel.limpiarResultadoCambio()
+                        mostrarFormulario = true
+                    },
                     enabled = token == null || (!state.cargando && state.errorCarga == null && !state.guardando)
                 ) { Text("Registrar medición") }
             }
@@ -102,7 +116,17 @@ fun HistorialScreen(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.mediciones, key = Medicion::id) { measurement ->
-                        MedicionItem(measurement)
+                        MedicionItem(
+                            measurement,
+                            onEditar = if (token != null && usuario.rol != RolUsuario.AUDITOR) ({
+                                historialViewModel.limpiarResultadoCambio()
+                                editarId = measurement.id
+                            }) else null,
+                            onEliminar = if (token != null && usuario.rol == RolUsuario.JEFATURA) ({
+                                historialViewModel.limpiarResultadoCambio()
+                                eliminarId = measurement.id
+                            }) else null
+                        )
                     }
                 }
             }
@@ -134,10 +158,35 @@ fun HistorialScreen(
             }
         )
     }
+    if (editando != null) {
+        NuevaMedicionDialog(
+            titulo = "Editar medición",
+            valorInicial = editando.nivelCloro.toString(),
+            onDismiss = { editarId = null },
+            guardando = state.guardando,
+            errorServidor = state.errorGuardado,
+            onSave = { historialViewModel.editarMedicion(editando, it) }
+        )
+    }
+    if (eliminando != null) {
+        AlertDialog(
+            onDismissRequest = { if (!state.guardando) eliminarId = null },
+            title = { Text("Eliminar medición") },
+            text = { Text(state.errorGuardado ?: "Se eliminará este registro del historial del punto.") },
+            confirmButton = {
+                TextButton(enabled = !state.guardando, onClick = { historialViewModel.eliminarMedicion(eliminando) }) {
+                    Text(if (state.guardando) "Eliminando…" else "Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !state.guardando, onClick = { eliminarId = null }) { Text("Cancelar") }
+            }
+        )
+    }
 }
 
 @Composable
-private fun MedicionItem(medicion: Medicion) {
+private fun MedicionItem(medicion: Medicion, onEditar: (() -> Unit)?, onEliminar: (() -> Unit)?) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -154,22 +203,30 @@ private fun MedicionItem(medicion: Medicion) {
             if (!medicion.sincronizada) {
                 Text("Pendiente de sincronización", color = MaterialTheme.colorScheme.secondary)
             }
+            if (onEditar != null || onEliminar != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    onEditar?.let { TextButton(onClick = it) { Text("Editar") } }
+                    onEliminar?.let { TextButton(onClick = it) { Text("Eliminar") } }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun NuevaMedicionDialog(
+    titulo: String = "Nueva medición",
+    valorInicial: String = "",
     onDismiss: () -> Unit,
     guardando: Boolean,
     errorServidor: String?,
     onSave: (Double) -> Unit
 ) {
-    var rawValue by rememberSaveable { mutableStateOf("") }
+    var rawValue by rememberSaveable(valorInicial) { mutableStateOf(valorInicial) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { if (!guardando) onDismiss() },
-        title = { Text("Nueva medición") },
+        title = { Text(titulo) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CampoValidado(

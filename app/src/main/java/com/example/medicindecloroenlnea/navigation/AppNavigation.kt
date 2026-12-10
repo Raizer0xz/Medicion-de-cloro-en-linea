@@ -63,8 +63,7 @@ fun AppNavigation(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
     val demoLocal = BuildConfig.CLORO_DEMO_LOCAL
-    val sectionRoutes = if (demoLocal) listOf(AppRoutes.Puntos, AppRoutes.Alertas, AppRoutes.Perfil)
-        else listOf(AppRoutes.Puntos, AppRoutes.Perfil)
+    val sectionRoutes = listOf(AppRoutes.Puntos, AppRoutes.Alertas, AppRoutes.Perfil)
     val autenticado = usuario.id != null && (demoLocal || token != null)
     val isAuthenticatedSection = autenticado && sectionRoutes.any { it.route == currentRoute }
     val isSecondaryScreen = currentRoute == AppRoutes.GestionPuntos.route ||
@@ -264,9 +263,10 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.GestionPuntos.route) {
-                    if (!autenticado || !demoLocal) return@composable
+                    if (!autenticado) return@composable
                     GestionPuntosScreen(
                         usuario = usuario,
+                        token = token,
                         onVolver = {
                             coroutineScope.launch {
                                 drawerState.close()
@@ -276,8 +276,8 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.Alertas.route) {
-                    if (!autenticado || !demoLocal) return@composable
-                    AlertasScreen(usuario = usuario)
+                    if (!autenticado) return@composable
+                    AlertasScreen(usuario = usuario, token = token)
                 }
                 composable(AppRoutes.Perfil.route) {
                     if (!autenticado) return@composable

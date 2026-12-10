@@ -57,15 +57,16 @@ import java.io.File
 @Composable
 fun AlertasScreen(
     usuario: UsuarioUiState,
+    token: String? = null,
     alertasViewModel: AlertasViewModel = viewModel()
 ) {
     val state by alertasViewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(usuario.id, usuario.rol, usuario.granjasIds) {
+    LaunchedEffect(usuario.id, usuario.rol, usuario.granjasIds, token) {
         alertasViewModel.configurarUsuario(
             usuario.id,
             usuario.nombre,
             usuario.rol,
-            usuario.granjasIds
+            usuario.granjasIds, token
         )
     }
 
@@ -81,6 +82,12 @@ fun AlertasScreen(
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            state.error?.let { error ->
+                item {
+                    Text(error, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = alertasViewModel::recargar) { Text("Actualizar alertas") }
+                }
+            }
             if (state.pendientesSincronizacion > 0) {
                 item {
                     Text(
@@ -89,7 +96,7 @@ fun AlertasScreen(
                     )
                 }
             }
-            if (state.alertas.isEmpty()) {
+            if (state.alertas.isEmpty() && state.error == null) {
                 item {
                     Text(
                         "No hay alertas para las granjas asignadas.",
@@ -98,7 +105,7 @@ fun AlertasScreen(
                 }
             } else {
                 items(state.alertas, key = AlertaLocal::id) { alert ->
-                    AlertaCard(alert, state.rol, alertasViewModel)
+                    AlertaCard(alert, state.rol, token != null, state.guardando, alertasViewModel)
                 }
             }
         }
@@ -109,12 +116,17 @@ fun AlertasScreen(
 private fun AlertaCard(
     alerta: AlertaLocal,
     rol: RolUsuario,
+    remoto: Boolean,
+    guardando: Boolean,
     viewModel: AlertasViewModel
 ) {
     val color = colorDeEstado(alerta.estado)
     var mostrarFormulario by rememberSaveable(alerta.id) { mutableStateOf(false) }
     var mensaje by rememberSaveable(alerta.id) { mutableStateOf<String?>(null) }
-    val acciones by viewModel.obtenerAcciones(alerta.id).collectAsState(initial = emptyList())
+    val acciones by remember(viewModel, alerta.id, remoto) {
+        viewModel.obtenerAcciones(alerta.id)
+    }.collectAsState(initial = emptyList())
+    val supervision = rol == RolUsuario.SUPERVISOR || rol == RolUsuario.JEFATURA
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -139,16 +151,18 @@ private fun AlertaCard(
                 Text("Acciones correctivas", style = MaterialTheme.typography.titleSmall)
                 acciones.forEach { action -> AccionItem(action) }
             }
-            if (!alerta.atendida) {
+            if (!alerta.atendida && (!remoto || supervision)) {
                 TextButton(onClick = { mostrarFormulario = true }) {
                     Text("Registrar acción correctiva")
                 }
             }
-            if (!alerta.atendida && rol != RolUsuario.OPERARIO && alerta.tieneAccion) {
-                if (alerta.ultimaMedicionNormal) {
-                    Button(onClick = {
+            if (!alerta.atendida && supervision && alerta.tieneAccion) {
+                if (remoto || alerta.ultimaMedicionNormal) {
+                    Button(enabled = !guardando, onClick = {
                         viewModel.cerrarAlerta(alerta.id) { closed ->
-                            mensaje = if (closed) "Alerta cerrada." else "No se pudo cerrar la alerta."
+                            mensaje = if (closed) "Alerta cerrada."
+                                else if (remoto) "Comprueba que la medición más reciente sea de verificación y esté en rango."
+                                else "No se pudo cerrar la alerta."
                         }
                     }) {
                         Text("Cerrar alerta")
@@ -167,6 +181,8 @@ private fun AlertaCard(
     if (mostrarFormulario) {
         FormularioAccion(
             onDismiss = { mostrarFormulario = false },
+            permiteFoto = !remoto,
+            guardando = guardando,
             onGuardarEvidenciaUri = { uri, onCompleted ->
                 viewModel.guardarEvidencia(uri = uri, onCompleted = onCompleted)
             },
@@ -205,6 +221,8 @@ private fun AccionItem(accion: Accion) {
 @Composable
 private fun FormularioAccion(
     onDismiss: () -> Unit,
+    permiteFoto: Boolean,
+    guardando: Boolean,
     onGuardarEvidenciaUri: (Uri, (String?, String?) -> Unit) -> Unit,
     onGuardarEvidenciaBitmap: (Bitmap, (String?, String?) -> Unit) -> Unit,
     onSave: (String, String?) -> Unit
@@ -235,7 +253,7 @@ private fun FormularioAccion(
         }
     }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!guardando) onDismiss() },
         title = { Text("Acción correctiva") },
         text = {
             Column(
@@ -262,7 +280,7 @@ private fun FormularioAccion(
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default)
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (permiteFoto) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Evidencia fotográfica (opcional)",
                         style = MaterialTheme.typography.labelMedium
@@ -297,6 +315,7 @@ private fun FormularioAccion(
         },
         confirmButton = {
             Button(
+                enabled = !guardando,
                 onClick = {
                     attemptedSave = true
                     if (ValidacionFormulario.validarAccion(description) && !guardandoEvidencia) {
@@ -304,9 +323,9 @@ private fun FormularioAccion(
                     }
                 }
             ) {
-                Text("Guardar")
+                Text(if (guardando) "Guardando…" else "Guardar")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !guardando) { Text("Cancelar") } }
     )
 }

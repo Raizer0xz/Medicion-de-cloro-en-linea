@@ -25,13 +25,21 @@ data class HistorialUiState(
     val guardando: Boolean = false,
     val errorCarga: String? = null,
     val errorGuardado: String? = null,
-    val medicionConfirmada: Medicion? = null
+    val medicionConfirmada: Medicion? = null,
+    val mensajeCambio: String? = null
 )
 
-class HistorialViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository by lazy { LocalCloroRepository(application) }
-    private val remoto = CloroRemotoRepository()
-    private val solicitudes by lazy { SolicitudesMedicion(application) }
+class HistorialViewModel internal constructor(
+    application: Application,
+    private val remoto: CloroRemotoRepository,
+    repositorioLocal: () -> LocalCloroRepository,
+    solicitudesLocales: () -> SolicitudesMedicion
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, CloroRemotoRepository(),
+        { LocalCloroRepository(application) }, { SolicitudesMedicion(application) })
+
+    private val repository by lazy(repositorioLocal)
+    private val solicitudes by lazy(solicitudesLocales)
     private val _uiState = MutableStateFlow(HistorialUiState())
     val uiState: StateFlow<HistorialUiState> = _uiState.asStateFlow()
     private var jobMediciones: Job? = null
@@ -113,6 +121,42 @@ class HistorialViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun reconocerMedicionConfirmada() {
         _uiState.update { it.copy(medicionConfirmada = null) }
+    }
+
+    fun limpiarResultadoCambio() {
+        _uiState.update { it.copy(errorGuardado = null, mensajeCambio = null) }
+    }
+
+    fun editarMedicion(medicion: Medicion, nivel: Double) {
+        val autorizacion = token ?: return
+        if (puntoActual != medicion.puntoId) return
+        val valor = normalizarNivelCloro(nivel)
+        if (valor == null) {
+            _uiState.update { it.copy(errorGuardado = "Ingresa un valor entre 0 y 20 mg/L.") }
+            return
+        }
+        cambiarMedicion("Medición actualizada.") { remoto.editarMedicion(autorizacion, medicion, valor) }
+    }
+
+    fun eliminarMedicion(medicion: Medicion) {
+        val autorizacion = token ?: return
+        if (puntoActual != medicion.puntoId) return
+        cambiarMedicion("Medición eliminada.") { remoto.eliminarMedicion(autorizacion, medicion.id) }
+    }
+
+    private fun cambiarMedicion(mensaje: String, operacion: suspend () -> ResultadoApi<*>) {
+        if (jobGuardado?.isActive == true) return
+        _uiState.update { it.copy(guardando = true, errorGuardado = null, mensajeCambio = null) }
+        jobGuardado = viewModelScope.launch {
+            when (val resultado = operacion()) {
+                is ResultadoApi.Exito -> {
+                    _uiState.update { it.copy(guardando = false, mensajeCambio = mensaje) }
+                    recargar()
+                }
+                is ResultadoApi.Error ->
+                    _uiState.update { it.copy(guardando = false, errorGuardado = resultado.mensaje) }
+            }
+        }
     }
 
     private fun registrarRemota(

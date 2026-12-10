@@ -46,6 +46,7 @@ import com.example.medicindecloroenlnea.ui.viewmodels.GestionPuntosViewModel
 fun GestionPuntosScreen(
     usuario: UsuarioUiState,
     onVolver: () -> Unit,
+    token: String? = null,
     viewModel: GestionPuntosViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -54,8 +55,8 @@ fun GestionPuntosScreen(
     var puntoAEliminar by remember { mutableStateOf<PuntoMedicion?>(null) }
     var granjaSeleccionada by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(usuario) {
-        viewModel.configurar(usuario)
+    LaunchedEffect(usuario, token) {
+        viewModel.configurar(usuario, token)
     }
     LaunchedEffect(state.granjas) {
         if (granjaSeleccionada !in state.granjas.map(Granja::id)) {
@@ -77,19 +78,22 @@ fun GestionPuntosScreen(
 
             if (state.sinPermiso) {
                 Text(
-                    "Solo supervisores y jefatura pueden administrar puntos.",
+                    if (token == null) "Solo supervisores y jefatura pueden administrar puntos."
+                    else "Solo jefatura puede administrar puntos en el servidor.",
                     color = MaterialTheme.colorScheme.error
                 )
             } else {
-                Text(
-                    "Los puntos nuevos guardan su medición inicial en el historial.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                if (token == null) {
+                    Text("Los puntos nuevos guardan su medición inicial en el historial.")
+                }
                 state.mensaje?.let {
                     Text(it, color = MaterialTheme.colorScheme.primary)
                 }
                 state.error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error)
+                    if (token != null && state.granjas.isEmpty() && !state.cargando) {
+                        TextButton(onClick = viewModel::recargarRemoto) { Text("Reintentar") }
+                    }
                 }
                 if (state.cargando) {
                     Text("Cargando puntos...")
@@ -97,6 +101,7 @@ fun GestionPuntosScreen(
                     Text("No tienes granjas asignadas para administrar.")
                 } else {
                     Button(
+                        enabled = !state.guardando,
                         onClick = {
                             viewModel.limpiarMensajes()
                             puntoEditando = null
@@ -109,6 +114,7 @@ fun GestionPuntosScreen(
                         items(state.puntos, key = PuntoMedicion::id) { punto ->
                             PuntoAdministrableItem(
                                 punto = punto,
+                                habilitado = !state.guardando,
                                 granja = state.granjas.firstOrNull { it.id == punto.granjaId },
                                 onEditar = {
                                     viewModel.limpiarMensajes()
@@ -130,6 +136,8 @@ fun GestionPuntosScreen(
             granjas = state.granjas,
             granjaInicial = granjaSeleccionada,
             error = state.error,
+            solicitarNivelInicial = token == null,
+            guardando = state.guardando,
             onDismiss = { mostrarFormulario = false },
             onGuardar = { puntoId, granjaId, nombre, codigo, galpon, tipo, nivel ->
                 viewModel.guardar(
@@ -176,6 +184,7 @@ fun GestionPuntosScreen(
 private fun PuntoAdministrableItem(
     punto: PuntoMedicion,
     granja: Granja?,
+    habilitado: Boolean,
     onEditar: () -> Unit,
     onEliminar: () -> Unit
 ) {
@@ -188,8 +197,8 @@ private fun PuntoAdministrableItem(
             Text("${granja?.nombre ?: "Granja"} · ${punto.galpon} · ${punto.tipo}")
             Text("Nivel actual: ${formatearNivel(punto.nivelActual)} mg/L")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onEditar) { Text("Editar") }
-                TextButton(onClick = onEliminar) { Text("Eliminar") }
+                TextButton(onClick = onEditar, enabled = habilitado) { Text("Editar") }
+                TextButton(onClick = onEliminar, enabled = habilitado) { Text("Eliminar") }
             }
         }
     }
@@ -201,6 +210,8 @@ private fun PuntoFormDialog(
     granjas: List<Granja>,
     granjaInicial: Int?,
     error: String?,
+    solicitarNivelInicial: Boolean,
+    guardando: Boolean,
     onDismiss: () -> Unit,
     onGuardar: (Int?, Int, String, String, String, String, String) -> Unit
 ) {
@@ -214,7 +225,7 @@ private fun PuntoFormDialog(
     var nivelInicial by rememberSaveable(punto?.id) { mutableStateOf("") }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!guardando) onDismiss() },
         title = { Text(if (punto == null) "Registrar punto" else "Editar punto") },
         text = {
             Column(
@@ -235,7 +246,7 @@ private fun PuntoFormDialog(
                 CampoPunto(codigo, { codigo = it }, "Código")
                 CampoPunto(galpon, { galpon = it }, "Galpón o área")
                 CampoPunto(tipo, { tipo = it }, "Tipo de punto")
-                if (punto == null) {
+                if (punto == null && solicitarNivelInicial) {
                     OutlinedTextField(
                         value = nivelInicial,
                         onValueChange = { nivelInicial = it.replace(',', '.') },
@@ -254,7 +265,7 @@ private fun PuntoFormDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = granjaId != null,
+                enabled = granjaId != null && !guardando,
                 onClick = {
                     val selectedFarm = granjaId ?: return@TextButton
                     onGuardar(
@@ -272,7 +283,7 @@ private fun PuntoFormDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss, enabled = !guardando) { Text("Cancelar") }
         }
     )
 }

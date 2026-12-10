@@ -4,7 +4,10 @@ import android.app.Application
 import android.database.sqlite.SQLiteException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.medicindecloroenlnea.data.remote.PuntoRequestApi
+import com.example.medicindecloroenlnea.data.repository.CloroRemotoRepository
 import com.example.medicindecloroenlnea.data.repository.GestionPuntosRepository
+import com.example.medicindecloroenlnea.data.repository.ResultadoApi
 import com.example.medicindecloroenlnea.domain.model.Granja
 import com.example.medicindecloroenlnea.domain.model.PuntoMedicion
 import com.example.medicindecloroenlnea.domain.model.RolUsuario
@@ -24,27 +27,43 @@ data class GestionPuntosUiState(
     val cargando: Boolean = true,
     val sinPermiso: Boolean = false,
     val mensaje: String? = null,
+    val guardando: Boolean = false,
     val error: String? = null
 )
 
-class GestionPuntosViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = GestionPuntosRepository(application)
+class GestionPuntosViewModel internal constructor(
+    application: Application,
+    private val remoto: CloroRemotoRepository,
+    repositorioLocal: () -> GestionPuntosRepository = { GestionPuntosRepository(application) }
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, CloroRemotoRepository())
+
+    private val repository by lazy(repositorioLocal)
     private val _uiState = MutableStateFlow(GestionPuntosUiState())
     val uiState: StateFlow<GestionPuntosUiState> = _uiState.asStateFlow()
 
     private var jobDatos: Job? = null
     private var usuario = UsuarioUiState()
+    private var token: String? = null
+    private var operacion: Job? = null
 
-    fun configurar(usuarioActual: UsuarioUiState) {
-        if (usuario == usuarioActual && jobDatos != null) return
+    fun configurar(usuarioActual: UsuarioUiState, tokenApi: String? = null) {
+        if (usuario == usuarioActual && token == tokenApi && jobDatos != null) return
         usuario = usuarioActual
+        token = tokenApi
         jobDatos?.cancel()
+        operacion?.cancel()
         val puedeAdministrar =
             usuarioActual.id != null &&
-                (usuarioActual.rol == RolUsuario.SUPERVISOR ||
+                ((tokenApi == null && usuarioActual.rol == RolUsuario.SUPERVISOR) ||
                     usuarioActual.rol == RolUsuario.JEFATURA)
         if (!puedeAdministrar) {
             _uiState.value = GestionPuntosUiState(cargando = false, sinPermiso = true)
+            return
+        }
+        if (tokenApi != null) {
+            _uiState.value = GestionPuntosUiState()
+            recargarRemoto()
             return
         }
 
@@ -80,6 +99,11 @@ class GestionPuntosViewModel(application: Application) : AndroidViewModel(applic
         nivelInicialTexto: String,
         onCompleted: (Boolean) -> Unit
     ) {
+        val autorizacion = token
+        if (autorizacion != null) {
+            guardarRemoto(autorizacion, puntoId, granjaId, nombre, codigo, galpon, tipo, onCompleted)
+            return
+        }
         val nivelInicial = if (puntoId == null) nivelInicialTexto.replace(',', '.').toDoubleOrNull() else 0.0
         if (puntoId == null && (nivelInicial == null || !nivelInicial.isFinite() || nivelInicial !in 0.0..20.0)) {
             _uiState.update {
@@ -127,6 +151,11 @@ class GestionPuntosViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun eliminar(puntoId: Int) {
+        val autorizacion = token
+        if (autorizacion != null) {
+            ejecutarRemoto("Punto eliminado.", {}) { remoto.eliminarPunto(autorizacion, puntoId) }
+            return
+        }
         viewModelScope.launch {
             val result = ejecutarOperacion {
                 repository.eliminarPunto(
@@ -141,6 +170,77 @@ class GestionPuntosViewModel(application: Application) : AndroidViewModel(applic
                     mensaje = result.mensaje.takeIf { result.exitoso },
                     error = result.mensaje.takeUnless { result.exitoso }
                 )
+            }
+        }
+    }
+
+    fun recargarRemoto() {
+        val autorizacion = token ?: return
+        if (_uiState.value.sinPermiso) return
+        jobDatos?.cancel()
+        _uiState.update { it.copy(cargando = true, error = null) }
+        jobDatos = viewModelScope.launch {
+            val granjas = remoto.granjas(autorizacion)
+            if (granjas is ResultadoApi.Error) {
+                _uiState.update { it.copy(cargando = false, error = granjas.mensaje) }
+                return@launch
+            }
+            val puntos = remoto.puntos(autorizacion)
+            _uiState.update {
+                when (puntos) {
+                    is ResultadoApi.Error -> it.copy(cargando = false, error = puntos.mensaje)
+                    is ResultadoApi.Exito -> it.copy(cargando = false,
+                        granjas = (granjas as ResultadoApi.Exito).valor, puntos = puntos.valor)
+                }
+            }
+        }
+    }
+
+    private fun guardarRemoto(
+        autorizacion: String,
+        puntoId: Int?,
+        granjaId: Int,
+        nombre: String,
+        codigo: String,
+        galpon: String,
+        tipo: String,
+        onCompleted: (Boolean) -> Unit
+    ) {
+        val anterior = _uiState.value.puntos.firstOrNull { it.id == puntoId }
+        if (nombre.isBlank() || nombre.trim().length > 100 || codigo.trim().length > 30 ||
+            galpon.trim().length > 100 || tipo.trim().length > 50 ||
+            (puntoId != null && anterior == null)) {
+            _uiState.update { it.copy(error = "Revisa el nombre, código, galpón y tipo del punto.", mensaje = null) }
+            onCompleted(false)
+            return
+        }
+        val rango = anterior?.rango
+        val datos = PuntoRequestApi(
+            granjaId, nombre.trim(), codigo.trim(), galpon.trim(), tipo.trim(),
+            anterior?.ubicacion, anterior?.densidad ?: "Sin especificar",
+            rango?.criticoBajo, rango?.normalBajo, rango?.normalAlto, rango?.criticoAlto
+        )
+        ejecutarRemoto("Punto guardado.", onCompleted) { remoto.guardarPunto(autorizacion, anterior, datos) }
+    }
+
+    private fun ejecutarRemoto(
+        mensaje: String,
+        onCompleted: (Boolean) -> Unit,
+        solicitud: suspend () -> ResultadoApi<*>
+    ) {
+        if (operacion?.isActive == true || _uiState.value.sinPermiso) return
+        _uiState.update { it.copy(guardando = true, error = null, mensaje = null) }
+        operacion = viewModelScope.launch {
+            when (val resultado = solicitud()) {
+                is ResultadoApi.Error -> {
+                    _uiState.update { it.copy(guardando = false, error = resultado.mensaje) }
+                    onCompleted(false)
+                }
+                is ResultadoApi.Exito -> {
+                    _uiState.update { it.copy(guardando = false, mensaje = mensaje) }
+                    recargarRemoto()
+                    onCompleted(true)
+                }
             }
         }
     }
