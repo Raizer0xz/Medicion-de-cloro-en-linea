@@ -44,6 +44,7 @@ fun InicioSesionScreen(
     var errorClave by rememberSaveable { mutableStateOf<String?>(null) }
     var errorOperacion by rememberSaveable { mutableStateOf<String?>(null) }
     var iniciandoSesion by remember { mutableStateOf(false) }
+    var recuperar by rememberSaveable { mutableStateOf(false) }
 
     Scaffold { innerPadding ->
         Column(
@@ -143,6 +144,12 @@ fun InicioSesionScreen(
             errorOperacion?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
+            if (!BuildConfig.CLORO_DEMO_LOCAL) {
+                TextButton(onClick = {
+                    usuarioViewModel.limpiarRecuperacion()
+                    recuperar = true
+                }, enabled = !iniciandoSesion) { Text("Olvidé mi contraseña") }
+            }
             TextButton(
                 onClick = onCrearCuenta,
                 enabled = !iniciandoSesion,
@@ -151,5 +158,8 @@ fun InicioSesionScreen(
                 Text("Crear cuenta")
             }
         }
+    }
+    if (recuperar) {
+        RecuperacionClaveDialog(usuarioViewModel, generar = false, correoInicial = correo) { recuperar = false }
     }
 }

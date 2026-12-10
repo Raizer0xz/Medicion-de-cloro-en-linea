@@ -14,6 +14,7 @@ import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.UsuarioErrores
 import com.example.medicindecloroenlnea.domain.model.UsuarioUiState
 import com.example.medicindecloroenlnea.domain.model.ValidacionUsuario
+import com.example.medicindecloroenlnea.domain.model.ValidacionFormulario
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -23,9 +24,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-class UsuarioViewModel(application: Application) : AndroidViewModel(application) {
+class UsuarioViewModel internal constructor(
+    application: Application,
+    private val remoto: CloroRemotoRepository
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, CloroRemotoRepository())
+
     private val repository by lazy { LocalCloroRepository(application) }
-    private val remoto = CloroRemotoRepository()
     private val _token = MutableStateFlow<String?>(null)
     val token = _token.asStateFlow()
 
@@ -33,6 +38,12 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     val granjasRegistro = _granjasRegistro.asStateFlow()
     private var cargaGranjas: Job? = null
     private var operacionSesion: Job? = null
+    private var operacionPerfil: Job? = null
+    private val _perfil = MutableStateFlow(EdicionPerfilUiState())
+    val perfil = _perfil.asStateFlow()
+    private val _recuperacion = MutableStateFlow(RecuperacionUiState())
+    val recuperacion = _recuperacion.asStateFlow()
+    private var operacionRecuperacion: Job? = null
     private val _uiState = MutableStateFlow(UsuarioUiState())
     val uiState: StateFlow<UsuarioUiState> = _uiState.asStateFlow()
 
@@ -138,10 +149,87 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
 
     fun cerrarSesion() {
         operacionSesion?.cancel()
+        operacionPerfil?.cancel()
+        _perfil.value = EdicionPerfilUiState()
+        operacionRecuperacion?.cancel()
+        _recuperacion.value = RecuperacionUiState()
         _token.value = null
         _uiState.value = UsuarioUiState()
         _errores.value = UsuarioErrores()
         intentoDeEnvio = false
+    }
+
+    fun limpiarEdicionPerfil() {
+        if (operacionPerfil?.isActive != true) _perfil.value = EdicionPerfilUiState()
+    }
+
+    fun limpiarRecuperacion() {
+        if (operacionRecuperacion?.isActive != true) _recuperacion.value = RecuperacionUiState()
+    }
+
+    fun crearCodigoRecuperacion(clave: String) {
+        val autorizacion = _token.value ?: return
+        if (clave.isBlank() || clave.encodeToByteArray().size > 72) {
+            _recuperacion.value = RecuperacionUiState(error = "Ingresa tu contraseña actual.")
+            return
+        }
+        ejecutarRecuperacion {
+            when (val resultado = remoto.crearCodigo(autorizacion, clave)) {
+                is ResultadoApi.Exito -> RecuperacionUiState(codigo = resultado.valor)
+                is ResultadoApi.Error -> RecuperacionUiState(error = resultado.mensaje)
+            }
+        }
+    }
+
+    fun recuperarClave(correo: String, codigo: String, clave: String) {
+        val error = when {
+            !ValidacionFormulario.validarCorreo(correo) -> ValidacionFormulario.MENSAJE_CORREO_INVALIDO
+            !codigo.trim().matches(Regex("[A-Za-z0-9_-]{32}")) -> "Ingresa el código de recuperación completo."
+            clave.isBlank() || clave.length < 8 || clave.encodeToByteArray().size > 72 ->
+                "Ingresa una contraseña de al menos 8 caracteres y hasta 72 bytes."
+            else -> null
+        }
+        if (error != null) {
+            _recuperacion.value = RecuperacionUiState(error = error)
+            return
+        }
+        ejecutarRecuperacion {
+            when (val resultado = remoto.recuperarClave(correo, codigo, clave)) {
+                is ResultadoApi.Exito -> RecuperacionUiState(completada = true)
+                is ResultadoApi.Error -> RecuperacionUiState(error = resultado.mensaje)
+            }
+        }
+    }
+
+    private fun ejecutarRecuperacion(operacion: suspend () -> RecuperacionUiState) {
+        if (operacionRecuperacion?.isActive == true) return
+        _recuperacion.value = RecuperacionUiState(procesando = true)
+        operacionRecuperacion = viewModelScope.launch { _recuperacion.value = operacion() }
+    }
+
+    fun guardarPerfil(nombre: String, direccion: String) {
+        val autorizacion = _token.value ?: return
+        if (operacionPerfil?.isActive == true) return
+        val errores = EdicionPerfilUiState(
+            errorNombre = "Ingresa un nombre de hasta 120 caracteres.".takeUnless { nombre.trim().length in 1..120 },
+            errorDireccion = "Ingresa una dirección de hasta 180 caracteres.".takeUnless {
+                direccion.trim().length in 1..180
+            }
+        )
+        if (errores.errorNombre != null || errores.errorDireccion != null) {
+            _perfil.value = errores
+            return
+        }
+        _perfil.value = EdicionPerfilUiState(guardando = true)
+        operacionPerfil = viewModelScope.launch {
+            _perfil.value = when (val resultado = remoto.actualizarPerfil(autorizacion, nombre, direccion)) {
+                is ResultadoApi.Exito -> {
+                    _uiState.value = resultado.valor
+                    EdicionPerfilUiState(guardado = true)
+                }
+                is ResultadoApi.Error -> EdicionPerfilUiState(errorServidor = resultado.mensaje)
+            }
+        }
     }
 
     private fun autenticarRemoto(
@@ -185,5 +273,20 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
 data class GranjasRegistroUiState(
     val granjas: List<Granja> = emptyList(),
     val cargando: Boolean = false,
+    val error: String? = null
+)
+
+data class EdicionPerfilUiState(
+    val guardando: Boolean = false,
+    val guardado: Boolean = false,
+    val errorNombre: String? = null,
+    val errorDireccion: String? = null,
+    val errorServidor: String? = null
+)
+
+data class RecuperacionUiState(
+    val procesando: Boolean = false,
+    val codigo: String? = null,
+    val completada: Boolean = false,
     val error: String? = null
 )
