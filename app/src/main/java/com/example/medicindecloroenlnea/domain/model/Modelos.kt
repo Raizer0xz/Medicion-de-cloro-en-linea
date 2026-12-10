@@ -36,7 +36,9 @@ data class PuntoMedicion(
     val codigo: String = "P-$id",
     val galpon: String = "Área general",
     val tipo: String = "Bebedero",
-    val rango: RangoCloro = RangoCloro()
+    val rango: RangoCloro = RangoCloro(),
+    val ubicacion: String? = null,
+    val densidad: String = "Sin especificar"
 )
 
 data class Medicion(

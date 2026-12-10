@@ -1,6 +1,8 @@
 package com.example.medicindecloroenlnea.data.remote
 
 import com.example.medicindecloroenlnea.BuildConfig
+import com.example.medicindecloroenlnea.data.local.AlertaLocal
+import com.example.medicindecloroenlnea.domain.model.Accion
 import com.example.medicindecloroenlnea.domain.model.DireccionDesviacion
 import com.example.medicindecloroenlnea.domain.model.EstadoCloro
 import com.example.medicindecloroenlnea.domain.model.Granja
@@ -17,6 +19,9 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Query
+import retrofit2.http.PUT
+import retrofit2.http.DELETE
+import retrofit2.http.Path
 import java.math.BigDecimal
 
 internal interface CloroApi {
@@ -29,11 +34,39 @@ internal interface CloroApi {
     @GET("api/v1/auth/granjas")
     suspend fun granjasRegistro(): List<Granja>
 
+    @PUT("api/v1/usuarios/perfil")
+    suspend fun actualizarPerfil(
+        @Header("Authorization") authorization: String,
+        @Body request: PerfilApi
+    ): UsuarioApi
+
+    @POST("api/v1/usuarios/perfil/codigo-recuperacion")
+    suspend fun crearCodigo(
+        @Header("Authorization") authorization: String,
+        @Body request: ClaveActualApi
+    ): CodigoApi
+
+    @POST("api/v1/auth/recuperar-clave")
+    suspend fun recuperarClave(@Body request: RecuperarClaveApi)
+
     @GET("api/v1/granjas")
     suspend fun granjas(@Header("Authorization") authorization: String): List<Granja>
 
     @GET("api/v1/puntos")
     suspend fun puntos(@Header("Authorization") authorization: String): List<PuntoApi>
+
+    @POST("api/v1/puntos")
+    suspend fun crearPunto(@Header("Authorization") authorization: String, @Body request: PuntoRequestApi): PuntoApi
+
+    @PUT("api/v1/puntos/{id}")
+    suspend fun editarPunto(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: Int,
+        @Body request: PuntoRequestApi
+    ): PuntoApi
+
+    @DELETE("api/v1/puntos/{id}")
+    suspend fun eliminarPunto(@Header("Authorization") authorization: String, @Path("id") id: Int)
 
     @GET("api/v1/mediciones")
     suspend fun historial(
@@ -47,6 +80,32 @@ internal interface CloroApi {
         @Header("Idempotency-Key") solicitudId: String,
         @Body request: NuevaMedicionApi
     ): MedicionApi
+
+    @PUT("api/v1/mediciones/{id}")
+    suspend fun editarMedicion(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: Int,
+        @Body request: NuevaMedicionApi
+    ): MedicionApi
+
+    @DELETE("api/v1/mediciones/{id}")
+    suspend fun eliminarMedicion(@Header("Authorization") authorization: String, @Path("id") id: Int)
+
+    @GET("api/v1/alertas")
+    suspend fun alertas(@Header("Authorization") authorization: String): List<AlertaApi>
+
+    @GET("api/v1/alertas/{id}/acciones")
+    suspend fun acciones(@Header("Authorization") authorization: String, @Path("id") id: Long): List<Accion>
+
+    @POST("api/v1/alertas/{id}/acciones")
+    suspend fun guardarAccion(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: Long,
+        @Body request: AccionRequestApi
+    ): Accion
+
+    @PUT("api/v1/alertas/{id}/cerrar")
+    suspend fun cerrarAlerta(@Header("Authorization") authorization: String, @Path("id") id: Long): AlertaApi
 
     companion object {
         val instancia: CloroApi by lazy {
@@ -66,6 +125,10 @@ internal interface CloroApi {
 }
 
 internal class LoginApi(val correo: String, val clave: String)
+internal class PerfilApi(val nombre: String, val direccion: String)
+internal class ClaveActualApi(val clave: String)
+internal class CodigoApi(val codigo: String)
+internal class RecuperarClaveApi(val correo: String, val codigo: String, val claveNueva: String)
 internal class RegistroApi(
     val nombre: String,
     val correo: String,
@@ -103,16 +166,51 @@ internal class PuntoApi(
     val criticoBajo: Double,
     val normalBajo: Double,
     val normalAlto: Double,
-    val criticoAlto: Double
+    val criticoAlto: Double,
+    val ubicacion: String?,
+    val densidad: String?
 ) {
     fun punto(): PuntoMedicion {
         val rango = RangoCloro(criticoBajo, normalBajo, normalAlto, criticoAlto)
         return PuntoMedicion(id, granjaId, nombre, nivelActual, rango.estado(nivelActual),
-            ultimaActualizacion, codigo, galpon, tipo, rango)
+            ultimaActualizacion, codigo, galpon, tipo, rango, ubicacion, densidad ?: "Sin especificar")
     }
 }
 
+internal class PuntoRequestApi(
+    val granjaId: Int,
+    val nombre: String,
+    val codigo: String,
+    val galpon: String,
+    val tipo: String,
+    val ubicacion: String?,
+    val densidad: String,
+    val criticoBajo: Double?,
+    val normalBajo: Double?,
+    val normalAlto: Double?,
+    val criticoAlto: Double?
+)
+
 internal class NuevaMedicionApi(val puntoId: Int, val nivelCloroMgL: BigDecimal)
+
+internal class AccionRequestApi(val descripcion: String, val clientRequestId: String)
+
+internal class AlertaApi(
+    val id: Long,
+    val puntoId: Int,
+    val granjaId: Int,
+    val puntoNombre: String,
+    val nivelCloro: Double,
+    val estado: EstadoCloro,
+    val fechaHora: String,
+    val atendida: Boolean,
+    val direccion: DireccionDesviacion,
+    val cerradaPor: String?,
+    val tieneAccion: Boolean
+) {
+    fun alerta() = AlertaLocal(id, puntoId, granjaId, puntoNombre, nivelCloro, fechaHora,
+        estado, direccion, atendida, cerradaPor, tieneAccion, ultimaMedicionNormal = false)
+}
 
 internal class MedicionApi(
     val id: Int,

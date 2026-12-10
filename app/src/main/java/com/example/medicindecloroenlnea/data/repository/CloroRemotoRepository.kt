@@ -1,8 +1,13 @@
 package com.example.medicindecloroenlnea.data.repository
 
 import com.example.medicindecloroenlnea.data.remote.CloroApi
+import com.example.medicindecloroenlnea.data.remote.ClaveActualApi
+import com.example.medicindecloroenlnea.data.remote.AccionRequestApi
+import com.example.medicindecloroenlnea.data.remote.RecuperarClaveApi
 import com.example.medicindecloroenlnea.data.remote.LoginApi
 import com.example.medicindecloroenlnea.data.remote.NuevaMedicionApi
+import com.example.medicindecloroenlnea.data.remote.PerfilApi
+import com.example.medicindecloroenlnea.data.remote.PuntoRequestApi
 import com.example.medicindecloroenlnea.data.remote.RegistroApi
 import com.example.medicindecloroenlnea.data.remote.SesionApi
 import com.example.medicindecloroenlnea.domain.model.Granja
@@ -28,12 +33,40 @@ internal class CloroRemotoRepository(private val api: () -> CloroApi = { CloroAp
 
     suspend fun granjasRegistro(): ResultadoApi<List<Granja>> = consultar { api().granjasRegistro() }
 
+    suspend fun actualizarPerfil(
+        token: String,
+        nombre: String,
+        direccion: String
+    ): ResultadoApi<UsuarioUiState> = consultar {
+        api().actualizarPerfil("Bearer $token", PerfilApi(nombre.trim(), direccion.trim())).perfil()
+    }
+
+    suspend fun crearCodigo(token: String, clave: String) = consultar(credenciales = true) {
+        api().crearCodigo("Bearer $token", ClaveActualApi(clave)).codigo
+    }
+
+    suspend fun recuperarClave(correo: String, codigo: String, claveNueva: String) =
+        consultar(error401 = "El correo o el código de recuperación son inválidos.") {
+            api().recuperarClave(RecuperarClaveApi(correo.trim(), codigo.trim(), claveNueva))
+        }
+
     suspend fun granjas(token: String): ResultadoApi<List<Granja>> = consultar {
         api().granjas("Bearer $token")
     }
 
     suspend fun puntos(token: String): ResultadoApi<List<PuntoMedicion>> = consultar {
         api().puntos("Bearer $token").map { it.punto() }
+    }
+
+    suspend fun guardarPunto(token: String, anterior: PuntoMedicion?, datos: PuntoRequestApi) = consultar {
+        val autorizacion = "Bearer $token"
+        val guardado = if (anterior == null) api().crearPunto(autorizacion, datos)
+            else api().editarPunto(autorizacion, anterior.id, datos)
+        guardado.punto()
+    }
+
+    suspend fun eliminarPunto(token: String, id: Int) = consultar {
+        api().eliminarPunto("Bearer $token", id)
     }
 
     suspend fun historial(token: String, puntoId: Int): ResultadoApi<List<Medicion>> = consultar {
@@ -54,8 +87,31 @@ internal class CloroRemotoRepository(private val api: () -> CloroApi = { CloroAp
         }
     }
 
+    suspend fun editarMedicion(token: String, medicion: Medicion, nivel: BigDecimal) = consultar {
+        api().editarMedicion("Bearer $token", medicion.id, NuevaMedicionApi(medicion.puntoId, nivel)).medicion()
+    }
+
+    suspend fun eliminarMedicion(token: String, id: Int) = consultar {
+        api().eliminarMedicion("Bearer $token", id)
+    }
+
+    suspend fun alertas(token: String) = consultar { api().alertas("Bearer $token").map { it.alerta() } }
+
+    suspend fun acciones(token: String, alertaId: Long) = consultar {
+        api().acciones("Bearer $token", alertaId)
+    }
+
+    suspend fun guardarAccion(token: String, alertaId: Long, descripcion: String, solicitud: String) = consultar {
+        api().guardarAccion("Bearer $token", alertaId, AccionRequestApi(descripcion, solicitud))
+    }
+
+    suspend fun cerrarAlerta(token: String, alertaId: Long) = consultar {
+        api().cerrarAlerta("Bearer $token", alertaId).alerta()
+    }
+
     private suspend fun <T> consultar(
         credenciales: Boolean = false,
+        error401: String? = null,
         solicitud: suspend () -> T
     ): ResultadoApi<T> = try {
         ResultadoApi.Exito(solicitud())
@@ -63,7 +119,8 @@ internal class CloroRemotoRepository(private val api: () -> CloroApi = { CloroAp
         ResultadoApi.Error(
             when (error.code()) {
                 400 -> "El servidor rechazó los datos enviados. Revisa el formulario."
-                401 -> if (credenciales) "Correo o contraseña incorrectos." else "La sesión venció. Vuelve a iniciar sesión."
+                401 -> error401 ?: if (credenciales) "Correo o contraseña incorrectos."
+                    else "La sesión venció. Vuelve a iniciar sesión."
                 403 -> "Tu cuenta no tiene permiso para esta operación."
                 404 -> "El registro solicitado ya no está disponible."
                 409 -> "La solicitud entra en conflicto con un registro existente."
