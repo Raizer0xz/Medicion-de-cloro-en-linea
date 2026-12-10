@@ -23,6 +23,8 @@ import com.example.medicindecloroenlnea.ui.notifications.NotificacionesCloro
 import com.example.medicindecloroenlnea.utils.obtenerWindowSizeClass
 import com.example.medicindecloroenlnea.domain.model.EstadoCloro
 import com.example.medicindecloroenlnea.domain.model.formatearNivel
+import com.example.medicindecloroenlnea.data.repository.ResultadoApi
+import com.example.medicindecloroenlnea.ui.viewmodels.ClimaViewModel
 
 @Composable
 fun PuntosScreen(
@@ -41,6 +43,7 @@ fun PuntosScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
+        if (token != null) ClimaDeReferencia()
         if (state.pendientesSincronizacion > 0) {
             Text(
                 "${state.pendientesSincronizacion} mediciones guardadas localmente pendientes de sincronización.",
@@ -64,7 +67,7 @@ fun PuntosScreen(
         if (token != null && !state.cargando && state.error == null && state.puntos.isEmpty()) {
             Text("No hay puntos para esta selección.", modifier = Modifier.padding(16.dp))
         }
-        if (token == null && (usuario.rol == RolUsuario.SUPERVISOR || usuario.rol == RolUsuario.JEFATURA)) {
+        if (usuario.rol == RolUsuario.JEFATURA || (token == null && usuario.rol == RolUsuario.SUPERVISOR)) {
             Button(
                 onClick = onGestionarPuntos,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -110,4 +113,18 @@ fun PuntosScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ClimaDeReferencia(viewModel: ClimaViewModel = viewModel()) {
+    val estado by viewModel.estado.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) { viewModel.cargar() }
+    val texto = when (val actual = estado) {
+        is ResultadoApi.Exito -> "Santiago · ${actual.valor.temperatura} °C · " +
+            "Precipitación: ${actual.valor.precipitation} mm · Open-Meteo"
+        is ResultadoApi.Error -> actual.mensaje
+        null -> "Consultando clima de Santiago…"
+    }
+    Text(texto, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        style = MaterialTheme.typography.bodySmall)
 }
