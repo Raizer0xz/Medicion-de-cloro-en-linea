@@ -19,8 +19,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 
-class LocalCloroRepository(context: Context) : CloroRepository {
-    private val database = CloroLocalDatabase.getInstance(context)
+class LocalCloroRepository internal constructor(
+    private val database: CloroLocalDatabase
+) : CloroRepository {
+    constructor(context: Context) : this(CloroLocalDatabase.getInstance(context))
 
     override fun obtenerGranjas(): Flow<List<Granja>> = observar {
         database.obtenerGranjas(null).map { Granja(it.first, it.second) }
@@ -31,23 +33,14 @@ class LocalCloroRepository(context: Context) : CloroRepository {
     }
 
     override fun obtenerPuntos(granjaId: Int): Flow<List<PuntoMedicion>> = observar {
-        database.obtenerPuntos(granjaId, null).map { point ->
-            PuntoMedicion(
-                id = point.id,
-                granjaId = point.granjaId,
-                nombre = point.nombre,
-                nivelActual = point.nivel,
-                estado = calcularEstado(point.nivel, point.rango),
-                ultimaActualizacion = point.actualizado,
-                codigo = point.codigo,
-                galpon = point.galpon,
-                tipo = point.tipo,
-                rango = point.rango
-            )
-        }
+        consultarPuntos(granjaId, null)
     }
 
     fun obtenerPuntos(granjaId: Int, granjasPermitidas: List<Int>): Flow<List<PuntoMedicion>> = observar {
+        consultarPuntos(granjaId, granjasPermitidas)
+    }
+
+    private fun consultarPuntos(granjaId: Int, granjasPermitidas: List<Int>?): List<PuntoMedicion> =
         database.obtenerPuntos(granjaId, granjasPermitidas).map { point ->
             PuntoMedicion(
                 id = point.id,
@@ -62,7 +55,6 @@ class LocalCloroRepository(context: Context) : CloroRepository {
                 rango = point.rango
             )
         }
-    }
 
     override fun obtenerMediciones(puntoId: Int): Flow<List<Medicion>> = observar {
         database.obtenerMediciones(puntoId).map { it.toDomain() }

@@ -26,9 +26,14 @@ data class GranjasUiState(
     val error: String? = null
 )
 
-class GranjasViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository by lazy { LocalCloroRepository(application) }
-    private val remoto = CloroRemotoRepository()
+class GranjasViewModel internal constructor(
+    application: Application,
+    private val remoto: CloroRemotoRepository,
+    repositorioLocal: () -> LocalCloroRepository
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, CloroRemotoRepository(), { LocalCloroRepository(application) })
+
+    private val repository by lazy(repositorioLocal)
     private val _uiState = MutableStateFlow(GranjasUiState())
     val uiState: StateFlow<GranjasUiState> = _uiState.asStateFlow()
 

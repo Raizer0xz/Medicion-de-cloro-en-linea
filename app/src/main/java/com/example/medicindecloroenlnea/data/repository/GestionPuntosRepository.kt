@@ -6,6 +6,7 @@ import com.example.medicindecloroenlnea.data.local.room.AlertaRoomEntity
 import com.example.medicindecloroenlnea.data.local.room.CloroRoomDatabase
 import com.example.medicindecloroenlnea.data.local.room.MedicionRoomEntity
 import com.example.medicindecloroenlnea.data.local.room.PuntoRoomEntity
+import com.example.medicindecloroenlnea.data.local.room.PuntoRoomDao
 import com.example.medicindecloroenlnea.domain.model.EstadoCloro
 import com.example.medicindecloroenlnea.domain.model.Granja
 import com.example.medicindecloroenlnea.domain.model.PuntoMedicion
@@ -24,10 +25,14 @@ data class ResultadoGestionPuntos(
     val mensaje: String
 )
 
-class GestionPuntosRepository(context: Context) {
-    private val roomDatabase = CloroRoomDatabase.getInstance(context)
-    private val helper = CloroLocalDatabase.getInstance(context)
-    private val dao = roomDatabase.puntoDao()
+class GestionPuntosRepository internal constructor(
+    private val dao: PuntoRoomDao,
+    private val notificarCambios: () -> Unit
+) {
+    constructor(context: Context) : this(
+        CloroRoomDatabase.getInstance(context).puntoDao(),
+        CloroLocalDatabase.getInstance(context)::notificarCambios
+    )
 
     fun observarGranjas(granjaIds: List<Int>): Flow<List<Granja>> =
         if (granjaIds.isEmpty()) {
@@ -93,7 +98,7 @@ class GestionPuntosRepository(context: Context) {
             direccion = requireNotNull(direccion).name
         )
         dao.crearPuntoConMedicionInicial(punto, medicion, alerta)
-        helper.notificarCambios()
+        notificarCambios()
         return ResultadoGestionPuntos(true, "Punto registrado con su medición inicial.")
     }
 
@@ -125,7 +130,7 @@ class GestionPuntosRepository(context: Context) {
         if (dao.actualizarPunto(actualizado) == 0) {
             return ResultadoGestionPuntos(false, "No se pudo actualizar el punto.")
         }
-        helper.notificarCambios()
+        notificarCambios()
         return ResultadoGestionPuntos(true, "Punto actualizado.")
     }
 
@@ -146,7 +151,7 @@ class GestionPuntosRepository(context: Context) {
                 "No se puede eliminar: el punto ya tiene mediciones registradas."
             )
         }
-        helper.notificarCambios()
+        notificarCambios()
         return ResultadoGestionPuntos(true, "Punto eliminado.")
     }
 
