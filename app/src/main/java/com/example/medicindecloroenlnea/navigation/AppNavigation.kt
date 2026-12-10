@@ -115,8 +115,8 @@ fun AppNavigation(
         drawerState = drawerState,
         gesturesEnabled = isAuthenticatedSection,
         drawerContent = {
-            if (isAuthenticatedSection) {
-                ModalDrawerSheet {
+            ModalDrawerSheet {
+                if (isAuthenticatedSection) {
                     Text(
                         text = "Medición de cloro",
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
