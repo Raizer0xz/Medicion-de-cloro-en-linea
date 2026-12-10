@@ -2,6 +2,14 @@
 
 Aplicación académica para el proyecto de medición de cloro en línea.
 
+## Equipo y repositorios
+
+Participan Omar Piña y Bastián. El historial de ambos repositorios conserva
+las contribuciones del equipo y las ramas preparadas para la entrega.
+
+- [Android y cambios de la EFT](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commits/feat/cobertura-eft)
+- [Backend y cambios de la EFT](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/commits/feat/preparacion-eft)
+
 ## Flujo actual
 
 1. Inicia la API y abre la compilación Debug en un emulador Android.
@@ -89,11 +97,51 @@ PowerShell:
 El APK se genera en `app\build\outputs\apk\debug\app-debug.apk`.
 
 La compilación Debug se conecta por defecto a `http://10.0.2.2:8080/`, la
-dirección del equipo anfitrión desde el emulador. Para un servidor accesible en
-un teléfono físico o para una compilación Release, usa
-`-PCLORO_API_URL=https://tu-servidor/`. Para iniciar la API local, sigue las
+dirección del equipo anfitrión desde el emulador. Para iniciar la API local, sigue las
 instrucciones de MySQL del repositorio del backend y ejecuta
 `.\mvnw.cmd spring-boot:run` desde ese repositorio.
+
+## APK firmado
+
+- [Descargar el APK de evaluación por USB](entrega/MedicionCloro-USB.apk)
+- [Suma SHA-256 del APK](entrega/MedicionCloro-USB.apk.sha256)
+
+La variante de evaluación por USB se conecta al backend local mediante ADB.
+Con la API levantada en el puerto 8080 y un Android conectado con depuración USB
+autorizada, instala el APK y redirige el puerto desde el mismo equipo que ejecuta
+el backend. `adb` está en `platform-tools` del SDK de Android.
+
+```powershell
+adb devices -l
+adb reverse tcp:8080 tcp:8080
+adb install -r .\entrega\MedicionCloro-USB.apk
+```
+
+El APK de evaluación usa el identificador
+`com.example.medicindecloroenlnea.usb` para poder coexistir con el APK Debug.
+Usa datos de demostración al verificar el flujo local por USB.
+
+Para generar y verificar el APK firmado desde PowerShell en Windows:
+
+```powershell
+.\scripts\Generar-ApkFirmado.ps1
+```
+
+El script genera `build/entrega/MedicionCloro-USB.apk`, comprueba la firma con
+`apksigner` y escribe su archivo SHA-256. En la primera ejecución crea
+`.signing/cloro-eft.jks` y protege su contraseña con DPAPI de Windows. Las
+siguientes ejecuciones reutilizan la firma con el mismo usuario de Windows.
+Conserva ambos archivos de `.signing/` como respaldo privado.
+
+Para un APK que se conecta a un backend publicado por HTTPS y funciona sin
+redirección USB, indica la URL de ese servidor al compilar:
+
+```powershell
+.\scripts\Generar-ApkFirmado.ps1 -ApiUrl 'https://tu-servidor/'
+```
+
+Ese comando genera `build/entrega/MedicionCloro.apk`. Conserva la misma clave
+privada para próximas actualizaciones.
 
 ## Cobertura de pruebas unitarias
 
@@ -105,3 +153,14 @@ La tarea genera el informe JaCoCo de Android y exige al menos el 80 % de
 cobertura de líneas en los paquetes de dominio, ViewModels y repositorios.
 El informe completo de la variante Debug se genera en
 `app/build/reports/coverage/test/debug/index.html`.
+
+La verificación de entrega registró 88,05 % de cobertura (1.068 de 1.213 líneas).
+También pasaron 36 pruebas unitarias de Android, cuatro pruebas instrumentadas
+en Android 16 y 16 pruebas del backend.
+
+## Entrega en AVA
+
+El equipo entrega los enlaces de código fuente y el APK firmado en la actividad
+grupal. Cada integrante completa su formulario individual con nombre completo,
+número de equipo y el nombre **Medición de cloro en línea**. La entrega está
+prevista para el **17 de diciembre**.
