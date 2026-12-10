@@ -1,4 +1,5 @@
 import java.util.Locale
+import java.net.URI
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
@@ -6,6 +7,15 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+val apiUrl = providers.gradleProperty("CLORO_API_URL").orNull?.trimEnd('/')?.plus('/')
+val demoLocal = providers.gradleProperty("CLORO_DEMO_LOCAL").map(String::toBoolean).orElse(false)
+if (apiUrl != null) {
+    val uri = URI(apiUrl)
+    require(uri.scheme == "https" && uri.host != null && uri.rawUserInfo == null &&
+        uri.rawQuery == null && uri.rawFragment == null && '"' !in apiUrl && '\\' !in apiUrl
+    ) { "CLORO_API_URL debe ser una URL HTTPS sin credenciales, consulta ni fragmento." }
 }
 
 android {
@@ -22,11 +32,14 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "CLORO_DEMO_LOCAL", demoLocal.get().toString())
+        buildConfigField("String", "CLORO_API_URL", "\"${apiUrl.orEmpty()}\"")
     }
 
     buildTypes {
         debug {
             enableUnitTestCoverage = true
+            buildConfigField("String", "CLORO_API_URL", "\"${apiUrl ?: "http://10.0.2.2:8080/"}\"")
         }
         release {
             optimization {
@@ -40,6 +53,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -92,6 +106,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
 
     // Tamaño de pantalla (Guía 9), la versión la maneja el BOM de Compose
     implementation("androidx.compose.material3:material3-window-size-class")
