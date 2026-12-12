@@ -25,6 +25,7 @@ class HistorialViewModel(application: Application) : AndroidViewModel(applicatio
     private val _uiState = MutableStateFlow(HistorialUiState())
     val uiState: StateFlow<HistorialUiState> = _uiState.asStateFlow()
     private var jobMediciones: Job? = null
+    private var jobHistorialRemoto: Job? = null
     private var puntoActual: Int? = null
     private var granjasPermitidas: List<Int> = emptyList()
     private var usuarioId: Long? = null
@@ -34,6 +35,7 @@ class HistorialViewModel(application: Application) : AndroidViewModel(applicatio
             usuarioId == idUsuario && granjasPermitidas == granjas
         ) return
         jobMediciones?.cancel()
+        jobHistorialRemoto?.cancel()
         puntoActual = puntoId
         usuarioId = idUsuario
         granjasPermitidas = granjas
@@ -42,6 +44,9 @@ class HistorialViewModel(application: Application) : AndroidViewModel(applicatio
             repository.obtenerMediciones(puntoId, granjas).collect { measurements ->
                 _uiState.update { it.copy(mediciones = measurements, cargando = false) }
             }
+        }
+        jobHistorialRemoto = idUsuario?.let { id ->
+            viewModelScope.launch(Dispatchers.IO) { repository.refrescarHistorialRemoto(puntoId, id) }
         }
     }
 

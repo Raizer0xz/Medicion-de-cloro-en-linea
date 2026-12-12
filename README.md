@@ -24,6 +24,12 @@ La sincronización remota de acciones requiere que la alerta se haya generado a
 partir de una medición sincronizada con el backend. Las alertas incluidas como
 datos locales de demostración no existen necesariamente en el backend.
 
+Al abrir el historial de un punto con una sesión en el servidor, la app
+consulta `GET /api/v1/mediciones?puntoId=<id>`. Espera una lista de lecturas
+con `id`, `puntoId`, `nivelCloroMgL` y `fechaHora` en formato ISO-8601.
+Las lecturas recibidas se conservan en SQLite y las ediciones locales pendientes
+se preservan hasta su sincronización.
+
 ## Ejecutar
 
 Abre el proyecto en Android Studio o genera el APK de depuración desde PowerShell:

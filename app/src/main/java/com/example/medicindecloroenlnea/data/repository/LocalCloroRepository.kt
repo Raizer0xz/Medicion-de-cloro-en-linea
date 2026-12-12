@@ -1,10 +1,12 @@
 package com.example.medicindecloroenlnea.data.repository
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import android.util.Log
 import com.example.medicindecloroenlnea.data.local.AccionLocal
 import com.example.medicindecloroenlnea.data.local.AlertaLocal
 import com.example.medicindecloroenlnea.data.local.CloroLocalDatabase
+import com.example.medicindecloroenlnea.data.local.LecturaRemota
 import com.example.medicindecloroenlnea.data.local.MedicionLocal
 import com.example.medicindecloroenlnea.data.local.UsuarioAutenticado
 import com.example.medicindecloroenlnea.data.remote.ApiAccionRequest
@@ -33,12 +35,16 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.io.IOException
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import retrofit2.Response
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 
 class LocalCloroRepository internal constructor(
@@ -99,6 +105,62 @@ class LocalCloroRepository internal constructor(
         database.obtenerMediciones(puntoId, granjasPermitidas).map { it.toDomain() }
     }
 
+    fun refrescarHistorialRemoto(puntoId: Int, usuarioId: Long) {
+        if (!apiClient.configurado) return
+        synchronized(operacionesRemotas) {
+            val sesion = apiClient.tokenStore.sesion?.takeIf { it.usuarioId == usuarioId } ?: return
+            val punto = database.obtenerPuntoPorId(puntoId) ?: return
+            if (punto.granjaId !in database.obtenerGranjasUsuario(usuarioId)) return
+            val granjaLocal = database.obtenerGranjas(listOf(punto.granjaId)).singleOrNull()?.second ?: return
+            val api = apiClient.paraSesion(sesion)
+            try {
+                val granjas = api.misGranjas("Bearer ${sesion.token}").execute()
+                if (!granjas.isSuccessful) return
+                val granjaRemota = granjas.body().orEmpty().singleOrNull {
+                    normalizar(it.nombre) == normalizar(granjaLocal)
+                } ?: return
+                val puntos = api.puntos().execute()
+                if (!puntos.isSuccessful) return
+                val puntoRemoto = puntos.body().orEmpty().singleOrNull {
+                    it.granjaId == granjaRemota.id && normalizar(it.codigo) == normalizar(punto.codigo)
+                } ?: return
+                val respuesta = api.historial(puntoRemoto.id).execute()
+                if (!respuesta.isSuccessful) {
+                    Log.w(TAG, "No se pudo consultar el historial remoto (HTTP ${respuesta.code()}).")
+                    return
+                }
+                val lecturas = respuesta.body().orEmpty().mapNotNull {
+                    val nivel = it.nivelCloroMgL ?: return@mapNotNull null
+                    val fecha = it.fechaHora?.let(::fechaRemotaLocal) ?: return@mapNotNull null
+                    if (it.id <= 0 || it.puntoId != puntoRemoto.id || !nivel.isFinite() ||
+                        nivel !in 0.0..CloroLocalDatabase.MAX_NIVEL
+                    ) return@mapNotNull null
+                    LecturaRemota(it.id, nivel, fecha)
+                }
+                if (apiClient.tokenStore.sesion == sesion) {
+                    database.incorporarHistorial(punto, lecturas, syncStore.localIdsMedicionesRemotas())
+                }
+            } catch (error: IOException) {
+                Log.i(TAG, "El historial sigue disponible en el dispositivo.")
+            } catch (error: com.google.gson.JsonParseException) {
+                Log.w(TAG, "El servidor devolvió un historial inválido.", error)
+            }
+        }
+    }
+
+    private fun fechaRemotaLocal(fecha: String): String? {
+        val local = try {
+            LocalDateTime.parse(fecha)
+        } catch (_: DateTimeParseException) {
+            try {
+                OffsetDateTime.parse(fecha).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime()
+            } catch (_: DateTimeParseException) {
+                return null
+            }
+        }
+        return local.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+    }
+
     override fun obtenerAlertas(): Flow<List<Alerta>> = observar {
         database.obtenerAlertas().map { it.toDomain() }
     }
@@ -137,7 +199,7 @@ class LocalCloroRepository internal constructor(
             val remoto = intentarConexion {
                 registrarEnBackend(nombre, correo, direccion, clave, rol, granjasIds)
             }
-            if (remoto != null) {
+            if (remoto != null && !servidorNoDisponible(remoto.code())) {
                 if (remoto.code() == 409) return null
                 check(remoto.isSuccessful) { "El servidor rechazó el registro (HTTP ${remoto.code()})." }
                 val perfil = intentarConexion { guardarSesionRemota(remoto.body(), correo, clave) }
@@ -157,6 +219,7 @@ class LocalCloroRepository internal constructor(
             return intentarConexion { guardarSesionRemota(response.body(), correo, clave) }
                 ?: database.autenticar(correo, clave)
         }
+        if (servidorNoDisponible(response.code())) return database.autenticar(correo, clave)
         if (response.code() != 401) return null
         val perfilLocal = database.autenticar(correo, clave) ?: return null
         if (perfilLocal.idRemoto != null ||
@@ -247,6 +310,12 @@ class LocalCloroRepository internal constructor(
     }
 
     fun sincronizarPendientesRemotos(granjasPermitidas: List<Int>, usuarioId: Long): Boolean {
+        return synchronized(operacionesRemotas) {
+            enviarPendientesRemotos(granjasPermitidas, usuarioId)
+        }
+    }
+
+    private fun enviarPendientesRemotos(granjasPermitidas: List<Int>, usuarioId: Long): Boolean {
         if (!apiClient.configurado) return true
         val sesion = apiClient.tokenStore.sesion?.takeIf { it.usuarioId == usuarioId } ?: return true
         val granjas = granjasPermitidas.intersect(database.obtenerGranjasUsuario(usuarioId).toSet()).toList()
@@ -303,7 +372,7 @@ class LocalCloroRepository internal constructor(
                         }
                         for (measurement in pending) {
                             if (apiClient.tokenStore.sesion != sesion) return true
-                            val remoteMeasurementId = syncStore.remoteMeasurementId(measurement.id)
+                            val remoteMeasurementId = idMedicionRemota(measurement.id)
                             val request = ApiMedicionRequest(
                                 remotePoint.id,
                                 normalizarNivelCloro(measurement.valor),
@@ -328,7 +397,7 @@ class LocalCloroRepository internal constructor(
                                 val createdMeasurementId = response.body()?.id
                                 if (
                                     createdMeasurementId == null ||
-                                    !syncStore.markMeasurementSynced(measurement.id, createdMeasurementId)
+                                    !database.vincularMedicionRemota(measurement.id, createdMeasurementId)
                                 ) {
                                     Log.w(TAG, "No se pudo guardar la relación de la medición ${measurement.id}.")
                                     allSynced = false
@@ -355,7 +424,7 @@ class LocalCloroRepository internal constructor(
                     if (apiClient.tokenStore.sesion != sesion) return true
                     val localAlert = localAlertsById[action.alertaId]
                     val remoteMeasurementId = localAlert?.let {
-                        syncStore.remoteMeasurementId(it.medicionId)
+                        idMedicionRemota(it.medicionId)
                     }
                     val remoteAlert = remoteMeasurementId?.let(remoteAlertsByMeasurement::get)
                     if (remoteAlert == null) {
@@ -384,7 +453,7 @@ class LocalCloroRepository internal constructor(
 
                 for (alert in pendingClosures) {
                     if (apiClient.tokenStore.sesion != sesion) return true
-                    val remoteMeasurementId = syncStore.remoteMeasurementId(alert.medicionId)
+                    val remoteMeasurementId = idMedicionRemota(alert.medicionId)
                     val remoteAlert = remoteMeasurementId?.let(remoteAlertsByMeasurement::get)
                     if (remoteAlert == null) {
                         Log.w(TAG, "No se pudo relacionar el cierre local ${alert.id} con una alerta remota.")
@@ -429,15 +498,19 @@ class LocalCloroRepository internal constructor(
         } catch (error: com.google.gson.JsonParseException) {
             Log.w(TAG, "El servidor devolvió datos de sincronización inválidos.", error)
             true
+        } catch (error: SQLiteConstraintException) {
+            Log.w(TAG, "El servidor devolvió un identificador de medición incompatible.", error)
+            true
         }
     }
 
+    private fun idMedicionRemota(medicionId: Long): Long? =
+        database.idMedicionRemota(medicionId) ?: syncStore.remoteMeasurementId(medicionId)
+
     fun simularMediciones() = database.simularMediciones()
 
-    private fun <T> observar(query: () -> T): Flow<T> = flow {
-        emit(query())
-        database.cambios.collect { emit(query()) }
-    }.flowOn(Dispatchers.IO)
+    private fun <T> observar(query: () -> T): Flow<T> =
+        database.cambios.map { query() }.flowOn(Dispatchers.IO)
 
     private fun MedicionLocal.toDomain() = Medicion(
         id = id.toInt(),
@@ -501,6 +574,9 @@ class LocalCloroRepository internal constructor(
         val rol = RolUsuario.entries.firstOrNull { it.name == usuario.rol }
             ?: error("El servidor devolvió un rol desconocido.")
         val respuestaGranjas = apiClient.service.misGranjas("Bearer $token").execute()
+        if (servidorNoDisponible(respuestaGranjas.code())) {
+            throw IOException("El servidor no puede consultar las granjas.")
+        }
         check(respuestaGranjas.isSuccessful) { "No se pudieron validar las granjas de la cuenta." }
         val ids = usuario.granjasIds.toSet()
         val granjas = respuestaGranjas.body().orEmpty().filter { it.id in ids }
@@ -527,6 +603,9 @@ class LocalCloroRepository internal constructor(
             return null
         }
         val response = apiClient.service.granjasDisponibles().execute()
+        if (servidorNoDisponible(response.code())) {
+            throw IOException("El servidor no puede consultar las granjas para registro.")
+        }
         if (!response.isSuccessful) {
             Log.w(TAG, "No se pudieron cargar las granjas del backend (HTTP ${response.code()}).")
             return null
@@ -569,7 +648,10 @@ class LocalCloroRepository internal constructor(
 
     private fun esReintentable(codigo: Int) = codigo == 408 || codigo == 429 || codigo in 500..599
 
+    private fun servidorNoDisponible(codigo: Int) = codigo in setOf(404, 405, 408) || codigo in 500..599
+
     companion object {
         private const val TAG = "LocalCloroRepository"
+        private val operacionesRemotas = Any()
     }
 }

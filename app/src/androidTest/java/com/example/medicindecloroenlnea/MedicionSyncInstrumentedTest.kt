@@ -95,7 +95,7 @@ class MedicionSyncInstrumentedTest {
         val createRequest = server.takeRequest()
         assertEquals("POST", createRequest.method)
         assertEquals("/api/v1/mediciones", createRequest.path)
-        assertEquals(CREATED_REMOTE_ID, syncStore.remoteMeasurementId(newMeasurement.id))
+        assertEquals(CREATED_REMOTE_ID, database.idMedicionRemota(newMeasurement.id))
         assertEquals(0, database.contarPendientesSincronizacion(listOf(1), operator.id))
         assertEquals(1, database.contarPendientesSincronizacion(listOf(1), otroOperario.id))
     }
@@ -134,6 +134,59 @@ class MedicionSyncInstrumentedTest {
         assertNull(repository.autenticar(perfil.correo, "clave-segura"))
         assertNull(cliente.tokenStore.sesion)
         assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun registraEIniciaSesionLocalSiElServicioConfiguradoNoPublicaLaApiDeCloro() {
+        val cliente = CloroApiClient(context, server.url("/").toString())
+        val repository = LocalCloroRepository(context, database, cliente, syncStore)
+        server.enqueue(MockResponse().setResponseCode(404))
+        val perfil = requireNotNull(repository.registrarUsuario(
+            "Operario", "local@test.local", "Granja", "clave-segura", RolUsuario.OPERARIO, listOf(1)
+        ))
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertEquals(perfil, repository.autenticar(perfil.correo, "clave-segura"))
+        assertNull(cliente.tokenStore.sesion)
+    }
+
+    @Test
+    fun descargaHistorialDelPuntoSinDuplicarloNiPisarUnaEdicionPendiente() {
+        val operario = requireNotNull(database.registrarUsuario(
+            "Operario", "historial@test.local", "Granja", "clave-segura", RolUsuario.OPERARIO, listOf(1)
+        ))
+        val cliente = CloroApiClient(context, server.url("/").toString())
+        cliente.tokenStore.guardar("test-token", operario.id)
+        val repository = LocalCloroRepository(context, database, cliente, syncStore)
+        val cantidadInicial = database.obtenerMediciones(1).size
+
+        fun responderHistorial(nivel: Double) {
+            server.enqueue(MockResponse().setBody("""[{"id":1,"nombre":"Granja Los Aromos"}]"""))
+            server.enqueue(MockResponse().setBody(
+                """[{"id":101,"granjaId":1,"nombre":"Punto 1","codigo":"P-01","nivelActual":4.12,
+                    "criticoBajo":2,"normalBajo":3,"normalAlto":5,"criticoAlto":6}]"""
+            ))
+            server.enqueue(MockResponse().setBody(
+                """[{"id":9001,"puntoId":101,"nivelCloroMgL":$nivel,"fechaHora":"2026-01-05T12:00:00"},
+                    {"id":9002,"puntoId":102,"nivelCloroMgL":4.3,"fechaHora":"2026-01-05T12:00:00"}]"""
+            ))
+        }
+
+        responderHistorial(4.2)
+        repository.refrescarHistorialRemoto(1, operario.id)
+        val guardada = database.obtenerMediciones(1).single { database.idMedicionRemota(it.id) == 9001L }
+        assertTrue(guardada.sincronizada)
+        assertEquals(cantidadInicial + 1, database.obtenerMediciones(1).size)
+        assertEquals("Bearer test-token", server.takeRequest().getHeader("Authorization"))
+        assertEquals("/api/v1/puntos", server.takeRequest().path)
+        assertEquals("/api/v1/mediciones?puntoId=101", server.takeRequest().path)
+
+        assertTrue(database.actualizarMedicion(guardada.id, 4.7, operario.id, listOf(1)))
+        responderHistorial(4.3)
+        repository.refrescarHistorialRemoto(1, operario.id)
+        assertEquals(cantidadInicial + 1, database.obtenerMediciones(1).size)
+        val pendiente = database.obtenerMediciones(1, soloPendientes = true).single()
+        assertEquals(guardada.id, pendiente.id)
+        assertEquals(4.7, pendiente.valor, 0.0)
     }
 
     private class TestPreferencesContext(base: Context) : ContextWrapper(base) {

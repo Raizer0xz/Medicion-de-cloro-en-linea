@@ -11,6 +11,13 @@ class ApiSyncStore(context: Context) {
         preferences.getLong(measurementKey(localId), INVALID_ID)
             .takeIf { it != INVALID_ID }
 
+    fun localIdsMedicionesRemotas(): Map<Long, Long> = preferences.all.mapNotNull { (clave, valor) ->
+        if (!clave.startsWith("measurement:")) return@mapNotNull null
+        val localId = clave.substringAfter(':').toLongOrNull() ?: return@mapNotNull null
+        val remotoId = valor as? Long ?: return@mapNotNull null
+        remotoId to localId
+    }.toMap()
+
     fun markMeasurementSynced(localId: Long, remoteId: Long): Boolean =
         preferences.edit().putLong(measurementKey(localId), remoteId).commit()
 

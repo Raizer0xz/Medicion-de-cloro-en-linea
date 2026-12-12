@@ -131,6 +131,7 @@ class CloroRoomMigrationInstrumentedTest {
             .addMigrations(CloroRoomDatabase.MIGRATION_1_2)
             .addMigrations(CloroRoomDatabase.MIGRATION_2_3)
             .addMigrations(CloroRoomDatabase.MIGRATION_3_4)
+            .addMigrations(CloroRoomDatabase.MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
 

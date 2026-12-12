@@ -21,7 +21,8 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 data class UsuarioAutenticado(
     val id: Long,
@@ -43,6 +44,8 @@ data class MedicionLocal(
     val sincronizada: Boolean,
     val revision: Long = 0
 )
+
+data class LecturaRemota(val id: Long, val nivel: Double, val fechaHora: String)
 
 data class AlertaLocal(
     val id: Long,
@@ -80,7 +83,7 @@ data class AlertaSyncLocal(
 class CloroLocalDatabase private constructor(context: Context, databaseName: String) :
     SQLiteOpenHelper(context.applicationContext, databaseName, null, DATABASE_VERSION) {
 
-    val cambios = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val cambios = MutableStateFlow(0L)
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -100,6 +103,9 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         }
         if (oldVersion < 4) {
             CloroSchemaMigration.upgradeFromVersionThree(db::execSQL)
+        }
+        if (oldVersion < 5) {
+            CloroSchemaMigration.upgradeFromVersionFour(db::execSQL)
         }
     }
 
@@ -213,7 +219,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
     }
 
     fun notificarCambios() {
-        cambios.tryEmit(Unit)
+        cambios.update { it + 1 }
     }
 
     fun obtenerMediciones(
@@ -443,7 +449,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         } finally {
             db.endTransaction()
         }
-        cambios.tryEmit(Unit)
+        notificarCambios()
         return UsuarioAutenticado(id, nombre.trim(), correo.trim(), direccion.trim(), rol, granjasIds.distinct())
     }
 
@@ -638,7 +644,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         } finally {
             db.endTransaction()
         }
-        cambios.tryEmit(Unit)
+        notificarCambios()
         return true
     }
 
@@ -658,7 +664,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
             val target = db.rawQuery(
                 """SELECT m.punto_id, p.granja_id, p.critico_bajo, p.normal_bajo,
                     p.normal_alto, p.critico_alto, m.revision, m.usuario_id, m.sincronizada,
-                    m.usuario_sync_id
+                    m.usuario_sync_id, m.id_remoto
                     FROM mediciones m
                     JOIN puntos p ON p.id = m.punto_id
                     JOIN usuario_granjas ug ON ug.granja_id = p.granja_id
@@ -671,7 +677,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                     puntoId = cursor.getInt(0),
                     rango = RangoCloro(cursor.getDouble(2), cursor.getDouble(3), cursor.getDouble(4), cursor.getDouble(5)),
                     revision = cursor.getLong(6),
-                    local = cursor.isNull(7)
+                    local = cursor.isNull(7) && cursor.isNull(10)
                 )
             }
             val status = calcularEstado(nivel, target.rango)
@@ -715,7 +721,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         } finally {
             db.endTransaction()
         }
-        cambios.tryEmit(Unit)
+        notificarCambios()
         return true
     }
 
@@ -812,7 +818,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
             db.endTransaction()
         }
         if (result == -1L) return false
-        cambios.tryEmit(Unit)
+        notificarCambios()
         return true
     }
 
@@ -824,6 +830,76 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
             arrayOf(medicionId.toString(), revision.toString())
         )
         if (updated > 0) notificarCambios()
+    }
+
+    fun idMedicionRemota(medicionId: Long): Long? = readableDatabase.query(
+        "mediciones", arrayOf("id_remoto"), "id = ?", arrayOf(medicionId.toString()),
+        null, null, null
+    ).use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+
+    fun vincularMedicionRemota(medicionId: Long, remotoId: Long): Boolean =
+        writableDatabase.update(
+            "mediciones",
+            ContentValues().apply { put("id_remoto", remotoId) },
+            "id = ? AND (id_remoto IS NULL OR id_remoto = ?)",
+            arrayOf(medicionId.toString(), remotoId.toString())
+        ) == 1
+
+    fun incorporarHistorial(
+        punto: PuntoLocal,
+        mediciones: List<LecturaRemota>,
+        idsAnteriores: Map<Long, Long>
+    ) {
+        if (mediciones.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        var cambiosGuardados = false
+        try {
+            for (lectura in mediciones) {
+                val existente = db.rawQuery(
+                    """SELECT id, punto_id FROM mediciones
+                        WHERE id_remoto = ? OR (id_remoto IS NULL AND id = ?)
+                        ORDER BY id_remoto IS NULL LIMIT 1""",
+                    arrayOf(lectura.id.toString(), (idsAnteriores[lectura.id] ?: -1).toString())
+                ).use { if (it.moveToFirst()) it.getLong(0) to it.getInt(1) else null }
+                if (existente != null && existente.second != punto.id) continue
+
+                val estado = calcularEstado(lectura.nivel, punto.rango)
+                val valores = ContentValues().apply {
+                    put("punto_id", punto.id)
+                    put("id_remoto", lectura.id)
+                    put("nivel", lectura.nivel)
+                    put("fecha_hora", lectura.fechaHora)
+                    put("estado", estado.name)
+                    put("direccion", calcularDireccion(lectura.nivel, punto.rango)?.name)
+                    put("sincronizada", 1)
+                }
+                val actualizado = if (existente == null) {
+                    db.insertOrThrow("mediciones", null, valores) > 0
+                } else {
+                    db.update(
+                        "mediciones", valores,
+                        """id = ? AND sincronizada = 1 AND
+                            (id_remoto IS NULL OR nivel != ? OR fecha_hora != ? OR estado != ?)""",
+                        arrayOf(existente.first.toString(), lectura.nivel.toString(), lectura.fechaHora, estado.name)
+                    ) > 0
+                }
+                cambiosGuardados = cambiosGuardados || actualizado
+            }
+            if (cambiosGuardados) {
+                db.execSQL(
+                    """UPDATE puntos SET (nivel, actualizado) = (
+                        SELECT nivel, fecha_hora FROM mediciones WHERE punto_id = ?
+                        ORDER BY fecha_hora DESC, id DESC LIMIT 1
+                    ) WHERE id = ?""",
+                    arrayOf(punto.id, punto.id)
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        if (cambiosGuardados) notificarCambios()
     }
 
     fun cerrarAlerta(alertaId: Long, usuarioId: Long): Boolean {
@@ -868,7 +944,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         } finally {
             db.endTransaction()
         }
-        if (updated > 0) cambios.tryEmit(Unit)
+        if (updated > 0) notificarCambios()
         return updated > 0
     }
 
@@ -1012,7 +1088,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
 
     companion object {
         const val DATABASE_NAME = "medicion_cloro.db"
-        const val DATABASE_VERSION = 4
+        const val DATABASE_VERSION = 5
         const val MAX_NIVEL = 20.0
         const val SALT_BYTES = 16
         const val PBKDF2_ITERATIONS = 120_000

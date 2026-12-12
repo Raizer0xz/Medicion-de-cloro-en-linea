@@ -38,7 +38,8 @@ internal object CloroLocalSchema {
                 sincronizada INTEGER NOT NULL DEFAULT 0,
                 usuario_id INTEGER,
                 usuario_sync_id INTEGER,
-                revision INTEGER NOT NULL DEFAULT 0
+                revision INTEGER NOT NULL DEFAULT 0,
+                id_remoto INTEGER
             )"""
         )
         db.execSQL(
@@ -89,6 +90,7 @@ internal object CloroLocalSchema {
             )"""
         )
         db.execSQL("CREATE INDEX idx_mediciones_punto_fecha ON mediciones(punto_id, fecha_hora DESC)")
+        db.execSQL("CREATE UNIQUE INDEX idx_mediciones_id_remoto ON mediciones(id_remoto)")
         db.execSQL("CREATE INDEX idx_alertas_estado_fecha ON alertas(atendida, fecha_hora DESC)")
         db.execSQL("CREATE INDEX idx_puntos_granja_id ON puntos(granja_id)")
         db.execSQL("CREATE INDEX idx_alertas_punto_id ON alertas(punto_id)")

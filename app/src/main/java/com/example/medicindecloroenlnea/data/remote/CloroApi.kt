@@ -11,6 +11,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 data class ApiGranja(val id: Long, val nombre: String)
 
@@ -52,6 +53,13 @@ data class ApiMedicionRequest(val puntoId: Long, val nivelCloroMgL: Double, val 
 
 data class ApiMedicionResponse(val id: Long)
 
+data class ApiMedicionHistorial(
+    val id: Long,
+    val puntoId: Long,
+    val nivelCloroMgL: Double?,
+    val fechaHora: String?
+)
+
 data class ApiAccionRequest(
     val descripcion: String,
     val clientRequestId: String? = null
@@ -85,6 +93,9 @@ interface CloroApi {
 
     @POST("api/v1/mediciones")
     fun registrarMedicion(@Body request: ApiMedicionRequest): retrofit2.Call<ApiMedicionResponse>
+
+    @GET("api/v1/mediciones")
+    fun historial(@Query("puntoId") puntoId: Long): retrofit2.Call<List<ApiMedicionHistorial>>
 
     @PUT("api/v1/mediciones/{id}")
     fun actualizarMedicion(

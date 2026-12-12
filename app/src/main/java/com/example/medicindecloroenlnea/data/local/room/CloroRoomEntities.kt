@@ -46,7 +46,8 @@ data class PuntoRoomEntity(
             value = ["punto_id", "fecha_hora"],
             orders = [Index.Order.ASC, Index.Order.DESC],
             name = "idx_mediciones_punto_fecha"
-        )
+        ),
+        Index(value = ["id_remoto"], unique = true, name = "idx_mediciones_id_remoto")
     ],
     foreignKeys = [
         ForeignKey(
@@ -66,7 +67,8 @@ data class MedicionRoomEntity(
     @ColumnInfo(name = "sincronizada", defaultValue = "0") val sincronizada: Boolean = false,
     @ColumnInfo(name = "usuario_id") val usuarioId: Long? = null,
     @ColumnInfo(name = "usuario_sync_id") val usuarioSyncId: Long? = null,
-    @ColumnInfo(defaultValue = "0") val revision: Long = 0
+    @ColumnInfo(defaultValue = "0") val revision: Long = 0,
+    @ColumnInfo(name = "id_remoto") val idRemoto: Long? = null
 )
 
 @Entity(
