@@ -221,6 +221,7 @@ class LocalCloroRepository internal constructor(
     }
 
     fun sincronizarPendientesRemotos(granjasPermitidas: List<Int>): Boolean {
+        if (!apiClient.configurado) return true
         val pendingMeasurementCount = database.contarPendientesSincronizacion(granjasPermitidas)
         val pendingActions = database.obtenerAccionesParaSincronizar(granjasPermitidas)
             .filterNot { syncStore.isActionSynced(it.id) }
@@ -445,6 +446,7 @@ class LocalCloroRepository internal constructor(
     )
 
     private fun registrarEnBackend(user: UsuarioAutenticado, clave: String) {
+        if (!apiClient.configurado) return
         try {
             val remoteFarms = granjasRemotas(user.granjasIds) ?: return
             val response = apiClient.service.registrar(
@@ -470,6 +472,7 @@ class LocalCloroRepository internal constructor(
     }
 
     private fun autenticarEnBackend(user: UsuarioAutenticado, clave: String) {
+        if (!apiClient.configurado) return
         try {
             val response = apiClient.service.iniciarSesion(
                 ApiLoginRequest(user.correo, clave)
@@ -511,7 +514,7 @@ class LocalCloroRepository internal constructor(
     }
 
     private fun programarSincronizacion(granjasPermitidas: List<Int>) {
-        if (granjasPermitidas.isEmpty()) return
+        if (!apiClient.configurado || granjasPermitidas.isEmpty()) return
         val request = OneTimeWorkRequestBuilder<CloroSyncWorker>()
             .setInputData(
                 workDataOf(CloroSyncWorker.KEY_FARM_IDS to granjasPermitidas.distinct().joinToString(","))

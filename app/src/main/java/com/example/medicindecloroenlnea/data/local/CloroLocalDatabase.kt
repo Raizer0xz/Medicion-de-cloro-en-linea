@@ -509,7 +509,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                     put("fecha_hora", currentTime)
                     put("estado", status.name)
                     put("direccion", calcularDireccion(nivel, range)?.name)
-                    put("sincronizada", 0)
+                    put("sincronizada", if (usuarioId == null) 1 else 0)
                     if (usuarioId == null) putNull("usuario_id") else put("usuario_id", usuarioId)
                 }
             )

@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -15,6 +17,16 @@ val releaseSigningConfigured = releaseSigningProperties.all { !it.isNullOrBlank(
 require(releaseSigningConfigured || releaseSigningProperties.all { it.isNullOrBlank() }) {
     "Configura las cuatro propiedades de firma release o ninguna."
 }
+val debugApiUrl = providers.gradleProperty("API_BASE_URL").orElse("http://10.0.2.2:8080/").get()
+val releaseApiUrl = providers.gradleProperty("RELEASE_API_BASE_URL").orNull
+    ?: debugApiUrl.takeIf { it.startsWith("https://") }.orEmpty()
+if (releaseApiUrl.isNotEmpty()) {
+    val uri = URI(releaseApiUrl)
+    require(uri.scheme == "https" && uri.host != null && uri.rawUserInfo == null &&
+        uri.rawQuery == null && uri.rawFragment == null && releaseApiUrl.endsWith('/')) {
+        "Configura RELEASE_API_BASE_URL con una URL HTTPS terminada en /."
+    }
+}
 
 android {
     namespace = "com.example.medicindecloroenlnea"
@@ -30,18 +42,29 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        val apiBaseUrl = providers.gradleProperty("API_BASE_URL")
-            .orElse("http://10.0.2.2:8080/")
-            .get()
-        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
+    if (releaseSigningConfigured) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(requireNotNull(releaseSigningProperties[0]))
+                storePassword = requireNotNull(releaseSigningProperties[1])
+                keyAlias = requireNotNull(releaseSigningProperties[2])
+                keyPassword = requireNotNull(releaseSigningProperties[3])
+            }
+        }
+    }
     buildTypes {
         debug {
+            buildConfigField("String", "API_BASE_URL", "\"$debugApiUrl\"")
+            val demoMediciones = providers.gradleProperty("DEMO_MEDICIONES").getOrElse("false")
+            buildConfigField("boolean", "DEMO_MEDICIONES", demoMediciones.toBoolean().toString())
             enableUnitTestCoverage = true
             enableAndroidTestCoverage = true
         }
         release {
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiUrl\"")
+            buildConfigField("boolean", "DEMO_MEDICIONES", "false")
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -57,16 +80,6 @@ android {
     buildFeatures {
         buildConfig = true
         compose = true
-    }
-    if (releaseSigningConfigured) {
-        signingConfigs {
-            create("release") {
-                storeFile = file(requireNotNull(releaseSigningProperties[0]))
-                storePassword = requireNotNull(releaseSigningProperties[1])
-                keyAlias = requireNotNull(releaseSigningProperties[2])
-                keyPassword = requireNotNull(releaseSigningProperties[3])
-            }
-        }
     }
 }
 

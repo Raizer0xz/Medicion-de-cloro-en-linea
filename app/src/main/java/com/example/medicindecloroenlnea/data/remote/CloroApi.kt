@@ -124,12 +124,12 @@ class ApiTokenStore(context: Context) {
 
 class CloroApiClient(
     context: Context,
-    baseUrl: String = BuildConfig.API_BASE_URL
+    private val baseUrl: String = BuildConfig.API_BASE_URL
 ) {
     val tokenStore = ApiTokenStore(context)
-    val service: CloroApi
+    val configurado = baseUrl.isNotBlank()
 
-    init {
+    val service: CloroApi by lazy {
         val authInterceptor = Interceptor { chain ->
             val request = chain.request().newBuilder().apply {
                 tokenStore.token?.let { header("Authorization", "Bearer $it") }
@@ -139,7 +139,7 @@ class CloroApiClient(
         val client = OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
             .build()
-        service = Retrofit.Builder()
+        Retrofit.Builder()
             .baseUrl(baseUrl)
             .client(client)
             .addConverterFactory(GsonConverterFactory.create())
