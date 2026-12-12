@@ -61,9 +61,13 @@ class PuntoRoomDaoInstrumentedTest {
             assertEquals(1, dao.contarMediciones(point.id))
             assertEquals(1, dao.contarAlertas(point.id))
 
-            dao.actualizarPunto(point.copy(nombre = "Punto actualizado"))
+            dao.actualizarDatosPunto(point.id, "Punto actualizado", point.codigo, point.galpon, point.tipo)
             assertEquals("Punto actualizado", dao.obtenerPunto(point.id)?.nombre)
-            assertFalse(dao.eliminarSiNoTieneHistorial(point))
+            assertEquals(1, dao.cambiarArchivo(point.id, true))
+            assertTrue(dao.obtenerPunto(point.id)!!.archivado)
+            assertEquals(1, dao.contarMediciones(point.id))
+            assertEquals(1, dao.cambiarArchivo(point.id, false))
+            assertFalse(dao.obtenerPunto(point.id)!!.archivado)
 
             val emptyPointId = dao.insertarPunto(
                 PuntoRoomEntity(

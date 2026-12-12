@@ -2,7 +2,6 @@ package com.example.medicindecloroenlnea.data.remote
 
 import com.example.medicindecloroenlnea.BuildConfig
 import android.content.Context
-import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -109,17 +108,27 @@ interface CloroApi {
     fun cerrarAlerta(@Path("alertaId") alertaId: Long): retrofit2.Call<ApiAlerta>
 }
 
+data class ApiSesion(val usuarioId: Long, val token: String)
+
 class ApiTokenStore(context: Context) {
     private val preferences = context.applicationContext
         .getSharedPreferences("cloro-api-auth", Context.MODE_PRIVATE)
 
-    var token: String?
-        get() = preferences.getString("jwt", null)
-        set(value) {
-            preferences.edit().apply {
-                if (value == null) remove("jwt") else putString("jwt", value)
-            }.apply()
+    val sesion: ApiSesion?
+        get() {
+            val values = preferences.all
+            val usuarioId = values["usuarioId"] as? Long ?: return null
+            val token = values["jwt"] as? String ?: return null
+            return ApiSesion(usuarioId, token)
         }
+
+    fun guardar(token: String, usuarioId: Long) {
+        preferences.edit().putString("jwt", token).putLong("usuarioId", usuarioId).apply()
+    }
+
+    fun cerrar() {
+        preferences.edit().remove("jwt").remove("usuarioId").apply()
+    }
 }
 
 class CloroApiClient(
@@ -129,21 +138,24 @@ class CloroApiClient(
     val tokenStore = ApiTokenStore(context)
     val configurado = baseUrl.isNotBlank()
 
-    val service: CloroApi by lazy {
-        val authInterceptor = Interceptor { chain ->
-            val request = chain.request().newBuilder().apply {
-                tokenStore.token?.let { header("Authorization", "Bearer $it") }
-            }.build()
-            chain.proceed(request)
-        }
-        val client = OkHttpClient.Builder()
-            .addInterceptor(authInterceptor)
-            .build()
+    private val client = OkHttpClient()
+    private val retrofit by lazy {
         Retrofit.Builder()
             .baseUrl(baseUrl)
             .client(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-            .create(CloroApi::class.java)
+    }
+
+    val service: CloroApi by lazy { retrofit.create(CloroApi::class.java) }
+
+    fun paraSesion(sesion: ApiSesion): CloroApi {
+        val autenticado = client.newBuilder().addInterceptor { chain ->
+            val request = chain.request().newBuilder()
+                .header("Authorization", "Bearer ${sesion.token}")
+                .build()
+            chain.proceed(request)
+        }.build()
+        return retrofit.newBuilder().client(autenticado).build().create(CloroApi::class.java)
     }
 }

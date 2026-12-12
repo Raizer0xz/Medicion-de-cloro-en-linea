@@ -61,11 +61,28 @@ fun AppNavigation(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
     val sectionRoutes = listOf(AppRoutes.Puntos, AppRoutes.Alertas, AppRoutes.Perfil)
-    val isAuthenticatedSection = sectionRoutes.any { it.route == currentRoute }
+    val isSection = sectionRoutes.any { it.route == currentRoute }
+    val isAuthenticatedSection = usuario.id != null && isSection
     val isSecondaryScreen = currentRoute == AppRoutes.GestionPuntos.route ||
         currentRoute == RUTA_DETALLE
+    val requiresSession = isSection || isSecondaryScreen || currentRoute == AppRoutes.ResumenRegistro.route
 
-    BackHandler(enabled = isSecondaryScreen) {
+    LaunchedEffect(currentRoute, usuario.id) {
+        when {
+            requiresSession && usuario.id == null -> navegarAlLogin(navController)
+            currentRoute == AppRoutes.Login.route && usuario.id != null -> {
+                navController.navigate(AppRoutes.Puntos.route) {
+                    popUpTo(AppRoutes.Login.route) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+            currentRoute == AppRoutes.Registro.route && usuario.id != null -> {
+                navController.navigate(AppRoutes.ResumenRegistro.route) { launchSingleTop = true }
+            }
+        }
+    }
+
+    BackHandler(enabled = isSecondaryScreen && usuario.id != null) {
         coroutineScope.launch {
             drawerState.close()
             volverAPuntos(navController)
@@ -197,12 +214,7 @@ fun AppNavigation(
                 composable(AppRoutes.Login.route) {
                     InicioSesionScreen(
                         usuarioViewModel = usuarioViewModel,
-                        onInicioExitoso = {
-                            navController.navigate(AppRoutes.Puntos.route) {
-                                popUpTo(AppRoutes.Login.route) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        },
+                        onInicioExitoso = {},
                         onCrearCuenta = {
                             navController.navigate(AppRoutes.Registro.route)
                         }
@@ -211,11 +223,7 @@ fun AppNavigation(
                 composable(AppRoutes.Registro.route) {
                     RegistroScreen(
                         usuarioViewModel = usuarioViewModel,
-                        onRegistroExitoso = {
-                            navController.navigate(AppRoutes.ResumenRegistro.route) {
-                                launchSingleTop = true
-                            }
-                        },
+                        onRegistroExitoso = {},
                         onIniciarSesion = {
                             navController.popBackStack(
                                 route = AppRoutes.Login.route,
@@ -225,6 +233,7 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.ResumenRegistro.route) {
+                    if (usuario.id == null) return@composable
                     ResumenScreen(
                         usuarioViewModel = usuarioViewModel,
                         onIrAlInicio = {
@@ -236,6 +245,7 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.Puntos.route) {
+                    if (usuario.id == null) return@composable
                     PuntosScreen(
                         usuario = usuario,
                         onIrAlHistorial = { puntoId ->
@@ -249,6 +259,7 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.GestionPuntos.route) {
+                    if (usuario.id == null) return@composable
                     GestionPuntosScreen(
                         usuario = usuario,
                         onVolver = {
@@ -260,13 +271,15 @@ fun AppNavigation(
                     )
                 }
                 composable(AppRoutes.Alertas.route) {
+                    if (usuario.id == null) return@composable
                     AlertasScreen(usuario = usuario)
                 }
                 composable(AppRoutes.Perfil.route) {
+                    if (usuario.id == null) return@composable
                     PerfilScreen(
                         usuarioViewModel = usuarioViewModel,
                         onIrAPuntos = {
-                            navController.navigate(AppRoutes.Puntos.route)
+                            navigateToSection(navController, AppRoutes.Puntos)
                         }
                     )
                 }
@@ -274,6 +287,7 @@ fun AppNavigation(
                     route = RUTA_DETALLE,
                     arguments = listOf(navArgument("puntoId") { type = NavType.IntType })
                 ) { entry ->
+                    if (usuario.id == null) return@composable
                     val puntoId = entry.arguments?.getInt("puntoId")
                         ?: return@composable
                     HistorialScreen(
@@ -307,8 +321,11 @@ private fun volverAPuntos(navController: NavHostController) {
 }
 
 private fun navegarAlLogin(navController: NavHostController) {
+    listOf(AppRoutes.Puntos, AppRoutes.Alertas, AppRoutes.Perfil).forEach {
+        navController.clearBackStack(it.route)
+    }
     navController.navigate(AppRoutes.Login.route) {
-        popUpTo(AppRoutes.Puntos.route) { inclusive = true }
+        popUpTo(navController.graph.id)
         launchSingleTop = true
         restoreState = false
     }

@@ -68,7 +68,8 @@ class CloroLocalDatabaseInstrumentedTest {
             RolUsuario.AUDITOR,
             listOf(1)
         )!!
-        val original = db.obtenerMediciones(1, listOf(1)).first()
+        assertTrue(db.registrarMedicion(1, 4.1, operator.id))
+        val original = db.obtenerMediciones(1, listOf(1), soloPendientes = true).single()
 
         assertFalse(db.actualizarMedicion(original.id, 6.5, auditor.id, listOf(1)))
         assertFalse(db.actualizarMedicion(original.id, 21.0, operator.id, listOf(1)))
@@ -84,8 +85,12 @@ class CloroLocalDatabaseInstrumentedTest {
         assertFalse(updated.sincronizada)
         assertEquals(1, db.contarPendientesSincronizacion(listOf(1)))
         assertTrue(db.obtenerAlertas().any { it.puntoId == 1 && it.valor == 6.5 })
-        db.marcarMedicionSincronizada(original.id)
+        db.marcarMedicionSincronizada(original.id, original.revision)
+        assertEquals(1, db.contarPendientesSincronizacion(listOf(1)))
+        db.marcarMedicionSincronizada(original.id, updated.revision)
         assertEquals(0, db.contarPendientesSincronizacion(listOf(1)))
+        assertTrue(db.actualizarMedicion(original.id, 4.0, operator.id, listOf(1)))
+        assertFalse(db.obtenerAlertas().any { it.puntoId == 1 && !it.atendida })
     }
 
     @Test

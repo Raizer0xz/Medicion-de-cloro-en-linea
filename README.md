@@ -11,13 +11,14 @@ Aplicación académica para el proyecto de medición de cloro en línea.
 4. Inicia sesión con el correo y la contraseña usados al crear la cuenta.
 
 La app conserva sus datos en SQLite y funciona localmente aunque no haya
-conexión. El registro e inicio de sesión de operarios también se envían al
-backend; las mediciones se guardan primero en el dispositivo y se sincronizan
+conexión. Si el servidor está disponible, el inicio de sesión actualiza el rol y
+las granjas autorizadas. El registro público permite Operario o Auditor. Las
+mediciones se guardan primero en el dispositivo y se sincronizan
 cuando hay conexión. Las acciones correctivas y los cierres de alertas también
 se envían al backend cuando hay una sesión válida y conectividad. Las fotos de
 las acciones permanecen en el dispositivo. Para cerrar una alerta, el usuario
 debe tener una cuenta backend con rol `SUPERVISOR` o `JEFATURA`; el registro
-público solo crea operarios.
+público no asigna esos permisos.
 
 La sincronización remota de acciones requiere que la alerta se haya generado a
 partir de una medición sincronizada con el backend. Las alertas incluidas como
@@ -46,8 +47,12 @@ API_BASE_URL=http://192.168.1.100:8080/
 
 Reemplaza la IP de ejemplo por la del computador y vuelve a compilar/ejecutar la
 app. El teléfono debe poder alcanzar el puerto 8080 y el firewall debe permitir
-la conexión. El tráfico HTTP sin cifrar se habilita solo para la variante
-`debug`; para producción se debe configurar HTTPS.
+la conexión. Para `release`, configura `RELEASE_API_BASE_URL` con la URL HTTPS
+del servidor, incluida la barra final. Si no se configura una URL HTTPS, el APK
+release funciona en modo local.
+
+Las lecturas automáticas de demostración se pueden habilitar en `debug` con
+`-PDEMO_MEDICIONES=true`. La app las conserva localmente.
 
 La implementación de Clientes usada en la parcial 3 se conserva como referencia
 en `docs/referencia/parcial-3-clientes/`; no forma parte del flujo activo.

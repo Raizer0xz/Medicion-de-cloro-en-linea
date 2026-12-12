@@ -13,6 +13,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,12 +53,18 @@ class MedicionSyncInstrumentedTest {
             RolUsuario.OPERARIO,
             listOf(1)
         )!!
-        val seededMeasurement = database.obtenerMediciones(1, listOf(1)).first()
-        assertTrue(database.actualizarMedicion(seededMeasurement.id, 4.8, operator.id, listOf(1)))
-        assertTrue(syncStore.markMeasurementSynced(seededMeasurement.id, REMOTE_MEASUREMENT_ID))
+        assertTrue(database.registrarMedicion(1, 4.7, operator.id))
+        val existing = database.obtenerMediciones(1, listOf(1), soloPendientes = true).single()
+        database.marcarMedicionSincronizada(existing.id, existing.revision)
+        assertTrue(database.actualizarMedicion(existing.id, 4.8, operator.id, listOf(1)))
+        assertTrue(syncStore.markMeasurementSynced(existing.id, REMOTE_MEASUREMENT_ID))
         assertTrue(database.registrarMedicion(1, 4.9, operator.id))
-        val newMeasurement = database.obtenerMediciones(1, listOf(1), soloPendientes = true)
-            .first { it.id != seededMeasurement.id }
+        val otroOperario = database.registrarUsuario(
+            "Otro operario", "otro@test.local", "Granja", "clave-segura", RolUsuario.OPERARIO, listOf(1)
+        )!!
+        assertTrue(database.registrarMedicion(1, 4.6, otroOperario.id))
+        val newMeasurement = database.obtenerMediciones(1, listOf(1), soloPendientes = true, usuarioSyncId = operator.id)
+            .first { it.id != existing.id }
 
         server.enqueue(MockResponse().setResponseCode(200).setBody("""[{"id":1,"nombre":"Granja Los Aromos"}]"""))
         server.enqueue(
@@ -75,9 +82,9 @@ class MedicionSyncInstrumentedTest {
             CloroApiClient(context, server.url("/").toString()),
             syncStore
         )
-        CloroApiClient(context, server.url("/").toString()).tokenStore.token = "test-token"
+        CloroApiClient(context, server.url("/").toString()).tokenStore.guardar("test-token", operator.id)
 
-        assertTrue(repository.sincronizarPendientesRemotos(listOf(1)))
+        assertTrue(repository.sincronizarPendientesRemotos(listOf(1), operator.id))
 
         assertEquals("GET", server.takeRequest().method)
         assertEquals("GET", server.takeRequest().method)
@@ -89,7 +96,44 @@ class MedicionSyncInstrumentedTest {
         assertEquals("POST", createRequest.method)
         assertEquals("/api/v1/mediciones", createRequest.path)
         assertEquals(CREATED_REMOTE_ID, syncStore.remoteMeasurementId(newMeasurement.id))
-        assertEquals(0, database.contarPendientesSincronizacion(listOf(1)))
+        assertEquals(0, database.contarPendientesSincronizacion(listOf(1), operator.id))
+        assertEquals(1, database.contarPendientesSincronizacion(listOf(1), otroOperario.id))
+    }
+
+    @Test
+    fun iniciaSesionConUnSupervisorQueSoloExisteEnElServidor() {
+        server.enqueue(MockResponse().setBody(
+            """{"token":"test-token","tipo":"Bearer","usuario":{"id":101,"nombre":"Supervisora",
+                "correo":"supervisora@test.local","direccion":"Granja","rol":"SUPERVISOR","granjasIds":[2]}}"""
+        ))
+        server.enqueue(MockResponse().setBody("""[{"id":2,"nombre":"Granja El Roble"}]"""))
+        val cliente = CloroApiClient(context, server.url("/").toString())
+        val repository = LocalCloroRepository(context, database, cliente, syncStore)
+
+        val perfil = requireNotNull(repository.autenticar("supervisora@test.local", "clave-segura"))
+
+        assertEquals(RolUsuario.SUPERVISOR, perfil.rol)
+        assertEquals(listOf(2), perfil.granjasIds)
+        assertEquals(perfil, database.autenticar(perfil.correo, "clave-segura"))
+        assertEquals(perfil.id, cliente.tokenStore.sesion?.usuarioId)
+        assertEquals("/api/v1/auth/login", server.takeRequest().path)
+        assertEquals("Bearer test-token", server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
+    fun conflictoDeRegistroTrasCredencialesRechazadasNoVuelveAIntentarLogin() {
+        val perfil = requireNotNull(database.registrarUsuario(
+            "Operario", "pendiente@test.local", "Granja", "clave-segura", RolUsuario.OPERARIO, listOf(1)
+        ))
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setBody("""[{"id":1,"nombre":"Granja Los Aromos"}]"""))
+        server.enqueue(MockResponse().setResponseCode(409))
+        val cliente = CloroApiClient(context, server.url("/").toString())
+        val repository = LocalCloroRepository(context, database, cliente, syncStore)
+
+        assertNull(repository.autenticar(perfil.correo, "clave-segura"))
+        assertNull(cliente.tokenStore.sesion)
+        assertEquals(3, server.requestCount)
     }
 
     private class TestPreferencesContext(base: Context) : ContextWrapper(base) {

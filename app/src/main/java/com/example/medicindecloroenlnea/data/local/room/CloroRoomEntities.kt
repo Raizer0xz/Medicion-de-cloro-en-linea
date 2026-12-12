@@ -35,7 +35,8 @@ data class PuntoRoomEntity(
     @ColumnInfo(name = "critico_bajo", defaultValue = "2") val criticoBajo: Double = 2.0,
     @ColumnInfo(name = "normal_bajo", defaultValue = "3") val normalBajo: Double = 3.0,
     @ColumnInfo(name = "normal_alto", defaultValue = "5") val normalAlto: Double = 5.0,
-    @ColumnInfo(name = "critico_alto", defaultValue = "6") val criticoAlto: Double = 6.0
+    @ColumnInfo(name = "critico_alto", defaultValue = "6") val criticoAlto: Double = 6.0,
+    @ColumnInfo(defaultValue = "0") val archivado: Boolean = false
 )
 
 @Entity(
@@ -63,7 +64,9 @@ data class MedicionRoomEntity(
     val estado: String,
     val direccion: String?,
     @ColumnInfo(name = "sincronizada", defaultValue = "0") val sincronizada: Boolean = false,
-    @ColumnInfo(name = "usuario_id") val usuarioId: Long? = null
+    @ColumnInfo(name = "usuario_id") val usuarioId: Long? = null,
+    @ColumnInfo(name = "usuario_sync_id") val usuarioSyncId: Long? = null,
+    @ColumnInfo(defaultValue = "0") val revision: Long = 0
 )
 
 @Entity(
@@ -106,5 +109,6 @@ data class AlertaRoomEntity(
     val direccion: String,
     @ColumnInfo(name = "atendida", defaultValue = "0") val atendida: Boolean = false,
     @ColumnInfo(name = "cerrada_por") val cerradaPor: String? = null,
-    @ColumnInfo(name = "medicion_verificada_id") val medicionVerificadaId: Long? = null
+    @ColumnInfo(name = "medicion_verificada_id") val medicionVerificadaId: Long? = null,
+    @ColumnInfo(defaultValue = "0") val descartada: Boolean = false
 )

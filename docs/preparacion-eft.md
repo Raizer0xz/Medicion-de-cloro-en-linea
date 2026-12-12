@@ -11,7 +11,8 @@
 
 El registro público solo permite crear cuentas Operario o Auditor; Supervisor y Jefatura deben asignarse mediante el proceso autorizado de la empresa. El backend aplica los permisos aunque se invoquen los endpoints directamente.
 
-La app móvil todavía no presenta una acción para editar una medición existente: el backend ya autoriza el `PUT` para Operario, Supervisor y Jefatura, pero el flujo Android actualmente registra mediciones nuevas. No presentar esa edición como funcionalidad móvil durante la defensa hasta agregarla.
+Operario, Supervisor y Jefatura pueden editar mediciones desde el historial.
+Jefatura puede archivar y reactivar puntos conservando las mediciones existentes.
 
 ## API pública y ubicación del clima
 
@@ -49,6 +50,7 @@ RELEASE_STORE_FILE=C:\\ruta-local\\release-key.jks
 RELEASE_STORE_PASSWORD=<solo-local>
 RELEASE_KEY_ALIAS=<solo-local>
 RELEASE_KEY_PASSWORD=<solo-local>
+RELEASE_API_BASE_URL=https://servidor.example/
 ```
 
 Mantener el keystore y sus contraseñas fuera del repositorio. Después de configurar la firma, generar y verificar el APK con:

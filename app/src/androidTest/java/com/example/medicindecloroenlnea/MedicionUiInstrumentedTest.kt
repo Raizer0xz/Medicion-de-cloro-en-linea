@@ -101,7 +101,7 @@ class MedicionUiInstrumentedTest {
                 viewModel = viewModel
             )
         }
-        composeRule.onNodeWithText("Solo supervisores y jefatura pueden administrar puntos.").assertExists()
+        composeRule.onNodeWithText("Solo jefatura puede administrar puntos.").assertExists()
     }
 
     @Test

@@ -1,6 +1,17 @@
 package com.example.medicindecloroenlnea.data.local
 
 internal object CloroSchemaMigration {
+    fun upgradeFromVersionThree(executeSql: (String) -> Unit) {
+        executeSql("ALTER TABLE puntos ADD COLUMN archivado INTEGER NOT NULL DEFAULT 0")
+        executeSql("ALTER TABLE mediciones ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
+        executeSql("ALTER TABLE mediciones ADD COLUMN usuario_sync_id INTEGER")
+        executeSql("UPDATE mediciones SET usuario_sync_id = usuario_id")
+        executeSql("UPDATE mediciones SET sincronizada = 1 WHERE usuario_id IS NULL")
+        executeSql("ALTER TABLE acciones ADD COLUMN usuario_id INTEGER")
+        executeSql("ALTER TABLE alertas ADD COLUMN descartada INTEGER NOT NULL DEFAULT 0")
+        executeSql("ALTER TABLE usuarios ADD COLUMN id_remoto INTEGER")
+    }
+
     fun upgradeFromVersionTwo(executeSql: (String) -> Unit) {
         executeSql("ALTER TABLE acciones ADD COLUMN foto_uri TEXT")
     }

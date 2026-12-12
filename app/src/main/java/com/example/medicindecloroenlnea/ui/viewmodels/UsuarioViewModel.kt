@@ -26,6 +26,7 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     val errores: StateFlow<UsuarioErrores> = _errores.asStateFlow()
 
     private var intentoDeEnvio = false
+    private var operacionEnCurso = false
 
     fun actualizarNombre(nombre: String) = actualizarEstado { it.copy(nombre = nombre) }
     fun actualizarCorreo(correo: String) = actualizarEstado { it.copy(correo = correo) }
@@ -52,11 +53,13 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun registrarUsuario(onCompleted: (Boolean, String?) -> Unit) {
+        if (operacionEnCurso) return
         if (!validarFormulario()) {
             onCompleted(false, null)
             return
         }
         val user = _uiState.value
+        operacionEnCurso = true
         viewModelScope.launch {
             val result = try {
                 withContext(Dispatchers.IO) {
@@ -73,6 +76,8 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
                 null to "No se pudo guardar la cuenta por un error de base de datos."
             } catch (error: IllegalStateException) {
                 null to (error.localizedMessage ?: "No se pudo guardar la cuenta.")
+            } finally {
+                operacionEnCurso = false
             }
             if (result.first != null) cargarPerfil(requireNotNull(result.first))
             onCompleted(result.first != null, result.second)
@@ -84,6 +89,8 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
         clave: String,
         onCompleted: (Boolean, String?) -> Unit
     ) {
+        if (operacionEnCurso) return
+        operacionEnCurso = true
         viewModelScope.launch {
             val result = try {
                 withContext(Dispatchers.IO) { repository.autenticar(correo, clave) } to null
@@ -91,6 +98,8 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
                 null to "No se pudo consultar la cuenta por un error de base de datos."
             } catch (error: IllegalStateException) {
                 null to (error.localizedMessage ?: "No se pudo consultar la cuenta.")
+            } finally {
+                operacionEnCurso = false
             }
             if (result.first != null) cargarPerfil(requireNotNull(result.first))
             onCompleted(result.first != null, result.second)

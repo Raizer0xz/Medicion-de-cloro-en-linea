@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.util.Base64
+import com.example.medicindecloroenlnea.data.remote.ApiUsuario
 import com.example.medicindecloroenlnea.domain.model.DireccionDesviacion
 import com.example.medicindecloroenlnea.domain.model.EstadoCloro
 import com.example.medicindecloroenlnea.domain.model.RangoCloro
@@ -28,7 +29,8 @@ data class UsuarioAutenticado(
     val correo: String,
     val direccion: String,
     val rol: RolUsuario,
-    val granjasIds: List<Int>
+    val granjasIds: List<Int>,
+    val idRemoto: Long? = null
 )
 
 data class MedicionLocal(
@@ -38,7 +40,8 @@ data class MedicionLocal(
     val fechaHora: String,
     val estado: EstadoCloro,
     val direccion: DireccionDesviacion?,
-    val sincronizada: Boolean
+    val sincronizada: Boolean,
+    val revision: Long = 0
 )
 
 data class AlertaLocal(
@@ -95,6 +98,9 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         if (oldVersion < 3) {
             CloroSchemaMigration.upgradeFromVersionTwo(db::execSQL)
         }
+        if (oldVersion < 4) {
+            CloroSchemaMigration.upgradeFromVersionThree(db::execSQL)
+        }
     }
 
     fun obtenerGranjas(ids: List<Int>?): List<Pair<Int, String>> {
@@ -118,7 +124,11 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         }
     }
 
-    fun obtenerPuntos(granjaId: Int, granjasPermitidas: List<Int>?): List<PuntoLocal> {
+    fun obtenerPuntos(
+        granjaId: Int,
+        granjasPermitidas: List<Int>?,
+        incluirArchivados: Boolean = false
+    ): List<PuntoLocal> {
         if (granjasPermitidas != null && granjaId !in granjasPermitidas) return emptyList()
         val cursor = readableDatabase.query(
             "puntos",
@@ -126,7 +136,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                 "id", "granja_id", "nombre", "codigo", "galpon", "tipo", "nivel", "actualizado",
                 "critico_bajo", "normal_bajo", "normal_alto", "critico_alto"
             ),
-            "granja_id = ?",
+            if (incluirArchivados) "granja_id = ?" else "granja_id = ? AND archivado = 0",
             arrayOf(granjaId.toString()),
             null,
             null,
@@ -209,20 +219,24 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
     fun obtenerMediciones(
         puntoId: Int,
         granjasPermitidas: List<Int>? = null,
-        soloPendientes: Boolean = false
+        soloPendientes: Boolean = false,
+        usuarioSyncId: Long? = null
     ): List<MedicionLocal> {
         if (granjasPermitidas != null && granjasPermitidas.isEmpty()) return emptyList()
         val condicionPendientes = if (soloPendientes) " AND m.sincronizada = 0" else ""
+        val condicionUsuario = if (usuarioSyncId != null) " AND m.usuario_sync_id = ?" else ""
+        val argsUsuario = listOfNotNull(usuarioSyncId?.toString())
         val orden = if (soloPendientes) "ORDER BY m.id ASC" else "ORDER BY m.fecha_hora DESC, m.id DESC LIMIT 500"
         val query = if (granjasPermitidas == null) {
-            "SELECT m.id, m.punto_id, m.nivel, m.fecha_hora, m.estado, m.direccion, m.sincronizada FROM mediciones m WHERE m.punto_id = ?$condicionPendientes $orden" to
-                arrayOf(puntoId.toString())
+            """SELECT m.id, m.punto_id, m.nivel, m.fecha_hora, m.estado, m.direccion, m.sincronizada, m.revision
+                FROM mediciones m WHERE m.punto_id = ?$condicionPendientes$condicionUsuario $orden""" to
+                (listOf(puntoId.toString()) + argsUsuario).toTypedArray()
         } else {
-            """SELECT m.id, m.punto_id, m.nivel, m.fecha_hora, m.estado, m.direccion, m.sincronizada
+            """SELECT m.id, m.punto_id, m.nivel, m.fecha_hora, m.estado, m.direccion, m.sincronizada, m.revision
                 FROM mediciones m JOIN puntos p ON p.id = m.punto_id
-                WHERE m.punto_id = ? AND p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})$condicionPendientes
+                WHERE m.punto_id = ? AND p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})$condicionPendientes$condicionUsuario
                 $orden""" to
-                (listOf(puntoId.toString()) + granjasPermitidas.map(Int::toString)).toTypedArray()
+                (listOf(puntoId.toString()) + granjasPermitidas.map(Int::toString) + argsUsuario).toTypedArray()
         }
         val cursor = readableDatabase.rawQuery(query.first, query.second)
         return cursor.use { result ->
@@ -236,7 +250,8 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                             fechaHora = result.getString(3),
                             estado = EstadoCloro.valueOf(result.getString(4)),
                             direccion = result.getString(5)?.let(DireccionDesviacion::valueOf),
-                            sincronizada = result.getInt(6) == 1
+                            sincronizada = result.getInt(6) == 1,
+                            revision = result.getLong(7)
                         )
                     )
                 }
@@ -254,6 +269,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                     ORDER BY m.fecha_hora DESC, m.id DESC LIMIT 1),
                 (SELECT u.nombre FROM usuarios u WHERE u.id = CAST(a.cerrada_por AS INTEGER))
                 FROM alertas a JOIN puntos p ON p.id = a.punto_id
+                WHERE a.descartada = 0
                 ORDER BY a.atendida ASC, a.fecha_hora DESC""",
             null
         )
@@ -321,17 +337,22 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         }
     }
 
-    fun obtenerAccionesParaSincronizar(granjasPermitidas: List<Int>): List<AccionLocal> {
+    fun obtenerAccionesParaSincronizar(
+        granjasPermitidas: List<Int>,
+        usuarioId: Long? = null
+    ): List<AccionLocal> {
         if (granjasPermitidas.isEmpty()) return emptyList()
+        val filtroUsuario = if (usuarioId != null) "AND x.usuario_id = ?" else ""
         val cursor = readableDatabase.rawQuery(
             """SELECT x.id, x.alerta_id, a.punto_id, x.medicion_id, x.descripcion,
                 x.responsable, x.fecha_hora, x.estado, x.foto_uri
                 FROM acciones x
                 JOIN alertas a ON a.id = x.alerta_id
                 JOIN puntos p ON p.id = a.punto_id
-                WHERE p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})
+                WHERE a.descartada = 0 AND p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})
+                $filtroUsuario
                 ORDER BY x.id""",
-            granjasPermitidas.map(Int::toString).toTypedArray()
+            (granjasPermitidas.map(Int::toString) + listOfNotNull(usuarioId?.toString())).toTypedArray()
         )
         return cursor.use { result ->
             buildList {
@@ -354,15 +375,20 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         }
     }
 
-    fun obtenerAlertasParaSincronizar(granjasPermitidas: List<Int>): List<AlertaSyncLocal> {
+    fun obtenerAlertasParaSincronizar(
+        granjasPermitidas: List<Int>,
+        cerradaPor: Long? = null
+    ): List<AlertaSyncLocal> {
         if (granjasPermitidas.isEmpty()) return emptyList()
+        val filtroCierre = if (cerradaPor != null) "AND a.cerrada_por = ?" else ""
         val cursor = readableDatabase.rawQuery(
             """SELECT a.id, a.medicion_id, a.atendida
                 FROM alertas a
                 JOIN puntos p ON p.id = a.punto_id
-                WHERE p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})
+                WHERE a.descartada = 0 AND p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})
+                $filtroCierre
                 ORDER BY a.id""",
-            granjasPermitidas.map(Int::toString).toTypedArray()
+            (granjasPermitidas.map(Int::toString) + listOfNotNull(cerradaPor?.toString())).toTypedArray()
         )
         return cursor.use { result ->
             buildList {
@@ -425,7 +451,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         val db = readableDatabase
         val cursor = db.query(
             "usuarios",
-            arrayOf("id", "nombre", "correo", "direccion", "rol", "sal", "clave_hash"),
+            arrayOf("id", "nombre", "correo", "direccion", "rol", "sal", "clave_hash", "id_remoto"),
             "correo = ?",
             arrayOf(correo.trim()),
             null,
@@ -444,10 +470,65 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                 correo = result.getString(2),
                 direccion = result.getString(3),
                 rol = RolUsuario.valueOf(result.getString(4)),
-                granjasIds = emptyList()
+                granjasIds = emptyList(),
+                idRemoto = if (result.isNull(7)) null else result.getLong(7)
             )
         }
         return user.copy(granjasIds = obtenerGranjasUsuario(user.id))
+    }
+
+    fun guardarUsuarioRemoto(
+        usuario: ApiUsuario,
+        clave: String,
+        rol: RolUsuario,
+        granjas: List<Pair<Long, String>>
+    ): UsuarioAutenticado {
+        val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
+        val values = ContentValues().apply {
+            put("nombre", usuario.nombre)
+            put("correo", usuario.correo.trim())
+            put("direccion", usuario.direccion)
+            put("rol", rol.name)
+            put("sal", Base64.encodeToString(salt, Base64.NO_WRAP))
+            put("clave_hash", hashPassword(clave, salt))
+            put("id_remoto", usuario.id)
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        val perfil: UsuarioAutenticado
+        try {
+            val existing = db.query(
+                "usuarios", arrayOf("id"), "correo = ?", arrayOf(usuario.correo.trim()),
+                null, null, null
+            ).use { if (it.moveToFirst()) it.getLong(0) else null }
+            val id = existing ?: db.insertOrThrow("usuarios", null, values)
+            if (existing != null) {
+                db.update("usuarios", values, "id = ?", arrayOf(id.toString()))
+            }
+            val locales = obtenerGranjas(null).associate { (idLocal, nombre) ->
+                nombre.trim().lowercase(java.util.Locale.ROOT) to idLocal
+            }.toMutableMap()
+            val ids = granjas.map { (_, nombre) ->
+                locales.getOrPut(nombre.trim().lowercase(java.util.Locale.ROOT)) {
+                    db.insertOrThrow("granjas", null, ContentValues().apply {
+                        put("nombre", nombre.trim())
+                    }).toInt()
+                }
+            }.distinct()
+            db.delete("usuario_granjas", "usuario_id = ?", arrayOf(id.toString()))
+            ids.forEach { granjaId ->
+                db.insertOrThrow("usuario_granjas", null, ContentValues().apply {
+                    put("usuario_id", id)
+                    put("granja_id", granjaId)
+                })
+            }
+            perfil = UsuarioAutenticado(id, usuario.nombre, usuario.correo, usuario.direccion, rol, ids, usuario.id)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        notificarCambios()
+        return perfil
     }
 
     fun obtenerGranjasUsuario(usuarioId: Long): List<Int> {
@@ -486,7 +567,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         val pointCursor = db.query(
             "puntos",
             arrayOf("critico_bajo", "normal_bajo", "normal_alto", "critico_alto"),
-            "id = ?",
+            "id = ? AND archivado = 0",
             arrayOf(puntoId.toString()),
             null,
             null,
@@ -510,7 +591,10 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                     put("estado", status.name)
                     put("direccion", calcularDireccion(nivel, range)?.name)
                     put("sincronizada", if (usuarioId == null) 1 else 0)
-                    if (usuarioId == null) putNull("usuario_id") else put("usuario_id", usuarioId)
+                    if (usuarioId != null) {
+                        put("usuario_id", usuarioId)
+                        put("usuario_sync_id", usuarioId)
+                    }
                 }
             )
             db.update(
@@ -526,7 +610,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                 val openAlertId = db.query(
                     "alertas",
                     arrayOf("id"),
-                    "punto_id = ? AND atendida = 0",
+                    "punto_id = ? AND atendida = 0 AND descartada = 0",
                     arrayOf(puntoId.toString()),
                     null,
                     null,
@@ -569,40 +653,39 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         }
         val db = writableDatabase
         if (obtenerRolUsuario(db, usuarioId)?.puedeRegistrarMediciones() != true) return false
-        val target = db.rawQuery(
-            """SELECT m.punto_id, m.fecha_hora, p.granja_id,
-                p.critico_bajo, p.normal_bajo, p.normal_alto, p.critico_alto
-                FROM mediciones m
-                JOIN puntos p ON p.id = m.punto_id
-                JOIN usuario_granjas ug ON ug.granja_id = p.granja_id
-                WHERE m.id = ? AND ug.usuario_id = ?""",
-            arrayOf(medicionId.toString(), usuarioId.toString())
-        ).use { cursor ->
-            if (!cursor.moveToFirst()) return false
-            val farmId = cursor.getInt(2)
-            if (farmId !in granjasPermitidas) return false
-            Triple(
-                cursor.getInt(0),
-                cursor.getString(1),
-                RangoCloro(
-                    cursor.getDouble(3),
-                    cursor.getDouble(4),
-                    cursor.getDouble(5),
-                    cursor.getDouble(6)
-                )
-            )
-        }
-        val status = calcularEstado(nivel, target.third)
-        val direction = calcularDireccion(nivel, target.third)
         db.beginTransaction()
         try {
+            val target = db.rawQuery(
+                """SELECT m.punto_id, p.granja_id, p.critico_bajo, p.normal_bajo,
+                    p.normal_alto, p.critico_alto, m.revision, m.usuario_id, m.sincronizada,
+                    m.usuario_sync_id
+                    FROM mediciones m
+                    JOIN puntos p ON p.id = m.punto_id
+                    JOIN usuario_granjas ug ON ug.granja_id = p.granja_id
+                    WHERE m.id = ? AND ug.usuario_id = ? AND p.archivado = 0""",
+                arrayOf(medicionId.toString(), usuarioId.toString())
+            ).use { cursor ->
+                if (!cursor.moveToFirst() || cursor.getInt(1) !in granjasPermitidas) return false
+                if (cursor.getInt(8) == 0 && cursor.getLong(9) != usuarioId) return false
+                MedicionEditable(
+                    puntoId = cursor.getInt(0),
+                    rango = RangoCloro(cursor.getDouble(2), cursor.getDouble(3), cursor.getDouble(4), cursor.getDouble(5)),
+                    revision = cursor.getLong(6),
+                    local = cursor.isNull(7)
+                )
+            }
+            val status = calcularEstado(nivel, target.rango)
             val updated = db.update(
                 "mediciones",
                 ContentValues().apply {
                     put("nivel", nivel)
                     put("estado", status.name)
-                    put("direccion", direction?.name)
-                    put("sincronizada", 0)
+                    put("direccion", calcularDireccion(nivel, target.rango)?.name)
+                    put("revision", target.revision + 1)
+                    if (!target.local) {
+                        put("sincronizada", 0)
+                        put("usuario_sync_id", usuarioId)
+                    }
                 },
                 "id = ?",
                 arrayOf(medicionId.toString())
@@ -610,57 +693,71 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
             if (updated == 0) return false
 
             val latest = db.rawQuery(
-                """SELECT nivel, fecha_hora FROM mediciones WHERE punto_id = ?
+                """SELECT id, nivel, fecha_hora FROM mediciones WHERE punto_id = ?
                     ORDER BY fecha_hora DESC, id DESC LIMIT 1""",
-                arrayOf(target.first.toString())
+                arrayOf(target.puntoId.toString())
             ).use { cursor ->
                 if (!cursor.moveToFirst()) return false
-                cursor.getDouble(0) to cursor.getString(1)
+                Triple(cursor.getLong(0), cursor.getDouble(1), cursor.getString(2))
             }
             db.update(
                 "puntos",
                 ContentValues().apply {
-                    put("nivel", latest.first)
-                    put("actualizado", latest.second)
+                    put("nivel", latest.second)
+                    put("actualizado", latest.third)
                 },
                 "id = ?",
-                arrayOf(target.first.toString())
+                arrayOf(target.puntoId.toString())
             )
 
-            if (status != EstadoCloro.NORMAL) {
-                val openAlertId = db.query(
-                    "alertas",
-                    arrayOf("id"),
-                    "punto_id = ? AND atendida = 0",
-                    arrayOf(target.first.toString()),
-                    null,
-                    null,
-                    null,
-                    "1"
-                ).use { if (it.moveToFirst()) it.getLong(0) else null }
-                val alertValues = ContentValues().apply {
-                    put("medicion_id", medicionId)
-                    put("nivel", nivel)
-                    put("fecha_hora", target.second)
-                    put("estado", status.name)
-                    put("direccion", requireNotNull(direction).name)
-                }
-                if (openAlertId == null) {
-                    db.insertOrThrow(
-                        "alertas",
-                        null,
-                        alertValues.apply { put("punto_id", target.first) }
-                    )
-                } else {
-                    db.update("alertas", alertValues, "id = ?", arrayOf(openAlertId.toString()))
-                }
-            }
+            reconciliarAlertaEditada(db, target.puntoId, medicionId, latest.first)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
         cambios.tryEmit(Unit)
         return true
+    }
+
+    private data class MedicionEditable(
+        val puntoId: Int,
+        val rango: RangoCloro,
+        val revision: Long,
+        val local: Boolean
+    )
+
+    private fun reconciliarAlertaEditada(db: SQLiteDatabase, puntoId: Int, medicionId: Long, ultimoId: Long) {
+        val punto = puntoId.toString()
+        val abierta = db.rawQuery(
+            """SELECT id, medicion_id FROM alertas
+                WHERE punto_id = ? AND atendida = 0 AND descartada = 0
+                ORDER BY id DESC LIMIT 1""",
+            arrayOf(punto)
+        ).use { if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else null }
+        if (medicionId != ultimoId && medicionId != abierta?.second) return
+
+        val lectura = db.rawQuery(
+            """SELECT id, nivel, fecha_hora, estado, direccion FROM mediciones
+                WHERE punto_id = ? AND direccion IS NOT NULL
+                AND id > COALESCE((SELECT MAX(medicion_verificada_id) FROM alertas
+                    WHERE punto_id = ? AND atendida = 1), 0)
+                ORDER BY fecha_hora DESC, id DESC LIMIT 1""",
+            arrayOf(punto, punto)
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) null else ContentValues().apply {
+                put("medicion_id", cursor.getLong(0))
+                put("nivel", cursor.getDouble(1))
+                put("fecha_hora", cursor.getString(2))
+                put("estado", cursor.getString(3))
+                put("direccion", cursor.getString(4))
+            }
+        }
+        if (abierta != null) {
+            val valores = lectura ?: ContentValues().apply { put("descartada", 1) }
+            db.update("alertas", valores, "id = ?", arrayOf(abierta.first.toString()))
+        } else if (lectura?.getAsLong("medicion_id") == medicionId) {
+            db.insertOrThrow("alertas", null, lectura.apply { put("punto_id", puntoId) })
+        }
     }
 
     private fun obtenerRolUsuario(db: SQLiteDatabase, usuarioId: Long): RolUsuario? =
@@ -692,7 +789,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         val result: Long
         try {
             val alertMeasurementId = db.rawQuery(
-                "SELECT medicion_id FROM alertas WHERE id = ? AND atendida = 0",
+                "SELECT medicion_id FROM alertas WHERE id = ? AND atendida = 0 AND descartada = 0",
                 arrayOf(alertaId.toString())
             ).use { cursor ->
                 if (cursor.moveToFirst()) cursor.getLong(0) else return false
@@ -707,6 +804,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                     put("responsable", responsable.trim())
                     put("fecha_hora", now())
                     put("foto_uri", fotoUri)
+                    put("usuario_id", usuarioId)
                 }
             )
             if (result != -1L) db.setTransactionSuccessful()
@@ -718,12 +816,12 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         return true
     }
 
-    fun marcarMedicionSincronizada(medicionId: Long) {
+    fun marcarMedicionSincronizada(medicionId: Long, revision: Long) {
         val updated = writableDatabase.update(
             "mediciones",
             ContentValues().apply { put("sincronizada", 1) },
-            "id = ? AND sincronizada = 0",
-            arrayOf(medicionId.toString())
+            "id = ? AND revision = ? AND sincronizada = 0",
+            arrayOf(medicionId.toString(), revision.toString())
         )
         if (updated > 0) notificarCambios()
     }
@@ -734,28 +832,20 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         if (!role.puedeCerrarAlertas()) return false
         if (!alertaPerteneceAGranja(alertaId, null, usuarioId)) return false
 
-        val alertCursor = db.rawQuery(
-            """SELECT a.punto_id,
-                (SELECT estado FROM mediciones WHERE punto_id = a.punto_id ORDER BY fecha_hora DESC, id DESC LIMIT 1),
-                EXISTS(SELECT 1 FROM acciones WHERE alerta_id = a.id)
-                FROM alertas a WHERE a.id = ? AND a.atendida = 0""",
-            arrayOf(alertaId.toString())
-        )
-        val canClose = alertCursor.use { cursor ->
-            cursor.moveToFirst() &&
-                cursor.getString(1) == EstadoCloro.NORMAL.name &&
-                cursor.getInt(2) == 1
-        }
-        if (!canClose) return false
-        val verified = db.rawQuery(
-            "SELECT id FROM mediciones WHERE punto_id = (SELECT punto_id FROM alertas WHERE id = ?) ORDER BY fecha_hora DESC, id DESC LIMIT 1",
-            arrayOf(alertaId.toString())
-        ).use { cursor ->
-            if (cursor.moveToFirst()) cursor.getLong(0) else return false
-        }
         db.beginTransaction()
         val updated: Int
         try {
+            val verified = db.rawQuery(
+                """SELECT m.id, m.estado FROM alertas a
+                    JOIN mediciones m ON m.punto_id = a.punto_id
+                    WHERE a.id = ? AND a.atendida = 0 AND a.descartada = 0
+                    AND EXISTS(SELECT 1 FROM acciones x WHERE x.alerta_id = a.id)
+                    ORDER BY m.fecha_hora DESC, m.id DESC LIMIT 1""",
+                arrayOf(alertaId.toString())
+            ).use { cursor ->
+                if (!cursor.moveToFirst() || cursor.getString(1) != EstadoCloro.NORMAL.name) return false
+                cursor.getLong(0)
+            }
             updated = db.update(
                 "alertas",
                 ContentValues().apply {
@@ -763,7 +853,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                     put("cerrada_por", usuarioId.toString())
                     put("medicion_verificada_id", verified)
                 },
-                "id = ? AND atendida = 0",
+                "id = ? AND atendida = 0 AND descartada = 0",
                 arrayOf(alertaId.toString())
             )
             if (updated > 0) {
@@ -782,18 +872,22 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         return updated > 0
     }
 
-    fun contarPendientesSincronizacion(granjasPermitidas: List<Int>): Int {
+    fun contarPendientesSincronizacion(granjasPermitidas: List<Int>, usuarioId: Long? = null): Int {
         if (granjasPermitidas.isEmpty()) return 0
+        val filtroUsuario = if (usuarioId != null) "AND m.usuario_sync_id = ?" else ""
         val cursor = readableDatabase.rawQuery(
             """SELECT COUNT(*) FROM mediciones m JOIN puntos p ON p.id = m.punto_id
-                WHERE m.sincronizada = 0 AND p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})""",
-            granjasPermitidas.map(Int::toString).toTypedArray()
+                WHERE m.sincronizada = 0 AND p.granja_id IN (${granjasPermitidas.joinToString(",") { "?" }})
+                $filtroUsuario""",
+            (granjasPermitidas.map(Int::toString) + listOfNotNull(usuarioId?.toString())).toTypedArray()
         )
         return cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
     }
 
     fun simularMediciones() {
-        val ids = readableDatabase.rawQuery("SELECT id, nivel FROM puntos ORDER BY id", null).use { cursor ->
+        val ids = readableDatabase.rawQuery(
+            "SELECT id, nivel FROM puntos WHERE archivado = 0 ORDER BY id", null
+        ).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) add(cursor.getInt(0) to cursor.getDouble(1))
             }
@@ -918,7 +1012,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
 
     companion object {
         const val DATABASE_NAME = "medicion_cloro.db"
-        const val DATABASE_VERSION = 3
+        const val DATABASE_VERSION = 4
         const val MAX_NIVEL = 20.0
         const val SALT_BYTES = 16
         const val PBKDF2_ITERATIONS = 120_000

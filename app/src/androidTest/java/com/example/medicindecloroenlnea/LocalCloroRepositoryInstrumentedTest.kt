@@ -100,8 +100,8 @@ class LocalCloroRepositoryInstrumentedTest {
         assertTrue(repository.cerrarAlerta(alert.id, supervisor.id))
         assertTrue(repository.obtenerAlertas().first().single { it.id.toLong() == alert.id }.atendida)
         assertEquals(2, repository.obtenerPendientesSincronizacion(listOf(1)).first())
-        assertFalse(repository.sincronizarPendientesRemotos(listOf(1)))
-        assertTrue(repository.sincronizarPendientesRemotos(emptyList()))
+        assertTrue(repository.sincronizarPendientesRemotos(listOf(1), operator.id))
+        assertTrue(repository.sincronizarPendientesRemotos(emptyList(), operator.id))
         assertNotNull(repository.obtenerGranjas(listOf(1)).first())
 
         repository.simularMediciones()

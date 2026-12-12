@@ -125,14 +125,15 @@ class GestionPuntosViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    fun eliminar(puntoId: Int) {
+    fun cambiarArchivo(puntoId: Int, archivado: Boolean) {
         viewModelScope.launch {
             val result = ejecutarOperacion {
-                repository.eliminarPunto(
+                repository.cambiarArchivo(
                     usuario.id,
                     usuario.rol,
                     usuario.granjasIds,
-                    puntoId
+                    puntoId,
+                    archivado
                 )
             }
             _uiState.update {
