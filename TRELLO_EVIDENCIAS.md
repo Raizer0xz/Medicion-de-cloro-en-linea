@@ -8,12 +8,14 @@ Los aportes PWA siguientes pertenecen a Omar Piña (`oma.pina@duocuc.cl`), rama 
 
 - Bastián: sincronización de mediciones, idempotencia e historial remoto. Evidencia visible en commits Android `45f8a10`, `0c2dbf7` y `a525085`, más el historial Git local.
 - Bastián: pruebas instrumentadas Android y cobertura. Evidencia visible en `cc68501`; `:app:connectedDebugAndroidTest` ejecutó 25 casos en AVD Android 16.
-- Omar: configurar CORS por lista explícita de orígenes para el consumo PWA. Evidencia: diff pendiente de revisión en `SecurityConfig.java` y `mvnw verify` aprobado. No tiene commit aún.
+- Omar: restringir autenticación Basic/Form no utilizada y configurar CORS mediante lista explícita de orígenes. Commit backend `b7c4efb`. `mvnw.cmd -B verify` pasó; no registrar esto como evidencia de despliegue público.
 - Omar: PWA para sesión JWT, registro, puntos Jefatura, mediciones, historial, alertas/acciones, perfil, recuperación, cámara/galería local, clima y cola offline IndexedDB. Commits reales en `feat/omar-ios-pwa`: `e1fe397` (aplicación compatible con iPhone) y `4bbd38d` (HTTPS local).
 - Omar: comprobó desde un iPhone físico el inicio de sesión y la visualización del panel. Registrar esta evidencia como validación manual de esos dos flujos solamente; no afirmar que las otras funciones móviles están probadas. Adjuntar una captura o grabación real si el equipo la conserva.
-- Omar: comprobación de CORS configurable y migración en MariaDB 11.4 temporal. Evidencia: rama backend `feat/omar-correcciones-eft`, `mvnw verify` y pruebas REST sobre la DB desechable. No tiene commit.
-- Omar: corregir compatibilidad del dialecto MariaDB reemplazando MySQL Connector/J por MariaDB Connector/J; prueba REST confirma MariaDB 11.4.14 sin la advertencia `RESERVED`. `mvnw verify`: 18/18. No tiene commit.
-- Omar: restringir autenticación Basic/Form no utilizada y verificar denegación JWT/roles (401/403); sin commit.
+- Omar: alinear driver/configuración con MariaDB y añadir migración SQL aditiva. Commit `290deec`. La migración no se ejecutó en esta suite; documentar por separado la ejecución anterior en MariaDB QA.
+- Omar: validar rango de medición y campos obligatorios de punto. Commit `bdabe61`; pruebas unitarias específicas incluidas en la suite.
+- Omar: pruebas de solicitudes, permisos y fixtures de integración. Commit `88baed7`; suite final `mvnw.cmd -B verify`: 18/18 aprobadas, JaCoCo 92,2 % de líneas (533/578), umbral cumplido.
+- Omar: Android unit tests repetidos con `:app:testDebugUnitTest --rerun-tasks`: 21/21 aprobadas. `:app:lintDebug --rerun-tasks` terminó correctamente con 43 advertencias; adjuntar/revisar el reporte `app/build/reports/lint-results-debug.html` antes de afirmar ausencia de advertencias.
+- Omar: `npm run build` en `pwa/` completó correctamente. No hay script de pruebas unitarias PWA configurado en `pwa/package.json`.
 - Omar: configurar confianza de CA de usuario solo en Android debug; manifiestos debug/release comprobados y `:app:check` + 25 instrumentadas aprobadas tras el cambio. No altera release.
 - Omar: generar CA de 30 días no exportable e instalar solo la CA pública en CurrentUser Windows; configurar TLS local y preparar descarga pública de certificado. Evidencia local: cadena válida sin revocación, salud API/PWA/CORS 200 y listeners restringidos a la IPv4 Wi-Fi.
 - Omar: corregir scripts DPAPI y eliminar `--host 0.0.0.0`; el preview anuncia solo la interfaz Wi-Fi. APK debug de teléfono firmado V2 para URL LAN; la release firmada sigue pendiente del keystore autorizado.
@@ -21,9 +23,9 @@ Los aportes PWA siguientes pertenecen a Omar Piña (`oma.pina@duocuc.cl`), rama 
 
 ## Para IE3.3.2 contribuciones individuales
 
-- Registrar por integrante tareas únicamente después de vincular commits reales; los dos hashes PWA anteriores ya están disponibles para adjuntar.
+- Registrar por integrante tareas únicamente después de vincular commits reales; los hashes listados aquí ya corresponden a commits locales verificables.
 - Bastián: agregar enlaces de su historial de commits y asignar tareas existentes del proyecto Android/backend.
-- Omar: vincular los commits PWA `e1fe397` y `4bbd38d` a sus tarjetas. Las correcciones del backend siguen sin commit y requieren revisión aparte.
+- Omar: vincular los commits PWA `e1fe397`, `4bbd38d`, y los commits backend `b7c4efb`, `290deec`, `bdabe61`, `88baed7` a tarjetas separadas por trabajo real.
 - Omar: documentar la prueba MariaDB con el contenedor independiente `cloro-mariadb-eft-qa-20261213` en `127.0.0.1:3308`, dejando claro que es solo QA local.
 - Adjuntar reportes de pruebas generados, con fecha, comando, entorno y resultado observado.
 - Adjuntar evidencia de revisión mutua, como comentarios sobre PR o revisión de cambios, solo si realmente ocurrió.

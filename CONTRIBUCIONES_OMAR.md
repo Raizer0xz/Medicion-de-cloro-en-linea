@@ -6,8 +6,13 @@ Autor de los commits PWA: Omar Piña <oma.pina@duocuc.cl>. Rama: `feat/omar-ios-
 
 - Archivo: `src/main/java/com/example/medicion_cloro_api/config/SecurityConfig.java`.
 - Cambio: lista explícita de orígenes CORS, métodos/headers para REST y activación del soporte CORS de Spring Security.
-- Pruebas: `mvnw verify` aprobado con 18 pruebas y JaCoCo; preflight local HTTP 200. En 13-12-2026, MariaDB 11.4.14 independiente y Spring Boot completaron registro/login JWT, lectura, alta/reintento idempotente/actualización e historial de mediciones; se comprobaron validación 400 y permisos 401/403. Migración aplicada dos veces sobre esquema legado ficticio preservando su fila. Logs conservados en `.qa-backend`.
-- Commit propuesto: `feat(api): configura CORS para orígenes autorizados de la PWA`.
+- Cambios comprometidos en `feat/omar-correcciones-eft`:
+  - `b7c4efb` — `fix(api): restringe autenticacion y configura CORS`.
+  - `290deec` — `fix(db): alinea conexion MariaDB y agrega migracion segura`.
+  - `bdabe61` — `fix(api): valida rangos de medicion y datos del punto`.
+  - `88baed7` — `test(api): cubre validaciones de solicitudes y permisos`.
+- Verificación ejecutada: `mvnw.cmd -B verify` aprobó 18 pruebas (10 API, 6 integración de roles y 2 validaciones), cero fallos/errores/omisiones; JaCoCo reportó 533/578 líneas cubiertas (92,2 %) y cumplió el umbral configurado. La suite usa H2; esto no sustituye pruebas contra MariaDB.
+- Pruebas REST en MariaDB 11.4 independiente, preflight CORS y migración sobre esquema legado ficticio son evidencias anteriores registradas en `.qa-backend`; esta ejecución no las repitió.
 
 ## PWA, rama `feat/omar-ios-pwa`
 
@@ -29,6 +34,4 @@ Autor de los commits PWA: Omar Piña <oma.pina@duocuc.cl>. Rama: `feat/omar-ios-
 
 Archivos `INFORME_RUBRICA.md`, `GUIA_ESTUDIO.md`, `EJERCICIOS_EN_VIVO.md`, `RUTAS_PROYECTO.md`, `GUIA_APK_FIRMADO.md` y `TRELLO_EVIDENCIAS.md` registran estado y evidencias comprobadas.
 
-Commit propuesto: `docs: actualiza evidencia EFT y guía de defensa`.
-
-Los cambios locales preexistentes de Bastián en backend y Android deben quedar fuera de cualquier commit de Omar. Los dos commits PWA indicados son los únicos que se atribuyen aquí a esta etapa; las correcciones locales de backend siguen pendientes de revisión/commit.
+La documentación local registra la evidencia y las pruebas descritas arriba. El commit documental anterior es `a3137b6`. Los cambios locales preexistentes de Bastián en Android y backend se excluyeron de los commits de Omar.
