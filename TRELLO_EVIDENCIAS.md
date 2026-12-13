@@ -14,6 +14,7 @@ Los aportes PWA siguientes pertenecen a Omar Piña (`oma.pina@duocuc.cl`), rama 
 - Omar: alinear driver/configuración con MariaDB y añadir migración SQL aditiva. Commit `290deec`. La migración no se ejecutó en esta suite; documentar por separado la ejecución anterior en MariaDB QA.
 - Omar: validar rango de medición y campos obligatorios de punto. Commit `bdabe61`; pruebas unitarias específicas incluidas en la suite.
 - Omar: pruebas de solicitudes, permisos y fixtures de integración. Commit `88baed7`; suite final `mvnw.cmd -B verify`: 18/18 aprobadas, JaCoCo 92,2 % de líneas (533/578), umbral cumplido.
+- Omar: README técnico de MariaDB/migración y registro de resultados reales. Commit `c8f3efc`.
 - Omar: Android unit tests repetidos con `:app:testDebugUnitTest --rerun-tasks`: 21/21 aprobadas. `:app:lintDebug --rerun-tasks` terminó correctamente con 43 advertencias; adjuntar/revisar el reporte `app/build/reports/lint-results-debug.html` antes de afirmar ausencia de advertencias.
 - Omar: `npm run build` en `pwa/` completó correctamente. No hay script de pruebas unitarias PWA configurado en `pwa/package.json`.
 - Omar: configurar confianza de CA de usuario solo en Android debug; manifiestos debug/release comprobados y `:app:check` + 25 instrumentadas aprobadas tras el cambio. No altera release.
@@ -25,7 +26,7 @@ Los aportes PWA siguientes pertenecen a Omar Piña (`oma.pina@duocuc.cl`), rama 
 
 - Registrar por integrante tareas únicamente después de vincular commits reales; los hashes listados aquí ya corresponden a commits locales verificables.
 - Bastián: agregar enlaces de su historial de commits y asignar tareas existentes del proyecto Android/backend.
-- Omar: vincular los commits PWA `e1fe397`, `4bbd38d`, y los commits backend `b7c4efb`, `290deec`, `bdabe61`, `88baed7` a tarjetas separadas por trabajo real.
+- Omar: vincular los commits PWA `e1fe397`, `4bbd38d`, los commits backend `b7c4efb`, `290deec`, `bdabe61`, `88baed7`, `c8f3efc` y el commit documental `244f4da` a tarjetas separadas por trabajo real.
 - Omar: documentar la prueba MariaDB con el contenedor independiente `cloro-mariadb-eft-qa-20261213` en `127.0.0.1:3308`, dejando claro que es solo QA local.
 - Adjuntar reportes de pruebas generados, con fecha, comando, entorno y resultado observado.
 - Adjuntar evidencia de revisión mutua, como comentarios sobre PR o revisión de cambios, solo si realmente ocurrió.

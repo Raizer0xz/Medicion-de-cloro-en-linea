@@ -11,6 +11,7 @@ Autor de los commits PWA: Omar Piña <oma.pina@duocuc.cl>. Rama: `feat/omar-ios-
   - `290deec` — `fix(db): alinea conexion MariaDB y agrega migracion segura`.
   - `bdabe61` — `fix(api): valida rangos de medicion y datos del punto`.
   - `88baed7` — `test(api): cubre validaciones de solicitudes y permisos`.
+  - `c8f3efc` — `docs(api): registra configuracion y resultados de verificacion` (README backend).
 - Verificación ejecutada: `mvnw.cmd -B verify` aprobó 18 pruebas (10 API, 6 integración de roles y 2 validaciones), cero fallos/errores/omisiones; JaCoCo reportó 533/578 líneas cubiertas (92,2 %) y cumplió el umbral configurado. La suite usa H2; esto no sustituye pruebas contra MariaDB.
 - Pruebas REST en MariaDB 11.4 independiente, preflight CORS y migración sobre esquema legado ficticio son evidencias anteriores registradas en `.qa-backend`; esta ejecución no las repitió.
 
@@ -34,4 +35,4 @@ Autor de los commits PWA: Omar Piña <oma.pina@duocuc.cl>. Rama: `feat/omar-ios-
 
 Archivos `INFORME_RUBRICA.md`, `GUIA_ESTUDIO.md`, `EJERCICIOS_EN_VIVO.md`, `RUTAS_PROYECTO.md`, `GUIA_APK_FIRMADO.md` y `TRELLO_EVIDENCIAS.md` registran estado y evidencias comprobadas.
 
-La documentación local registra la evidencia y las pruebas descritas arriba. El commit documental anterior es `a3137b6`. Los cambios locales preexistentes de Bastián en Android y backend se excluyeron de los commits de Omar.
+La documentación local registra la evidencia y las pruebas descritas arriba. Commits documentales: `244f4da` (contribuciones/Trello) y `c8f3efc` (README backend). Los cambios locales preexistentes de Bastián en Android y backend se excluyeron de los commits de Omar.
