@@ -13,3 +13,10 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Local QA logs, tool caches and device keys must stay out of Git.
+.qa-backend/
+.qa-gradle-home/
+.qa-android-home/
+.qa-android-home-lan/
+.qa-npm-cache/
