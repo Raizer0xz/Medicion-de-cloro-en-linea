@@ -1,16 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Bell, ClipboardPlus, History, Home, MapPinned, Moon, Sun, UserRound, LocateFixed } from 'lucide-react'
+import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
+import packageInfo from '../package.json'
+import DateRangeFilters from './DateRangeFilters'
 
 type Point = { id: number; granjaId: number; nombre: string; codigo: string; ubicacion?: string; densidad: string; galpon: string; tipo: string; criticoBajo?: number; normalBajo?: number; normalAlto?: number; criticoAlto?: number; nivelActual?: number }
 type Measurement = { id: number; puntoId: number; nivelCloroMgL: number; fechaHora: string }
-type Alert = { id: number; puntoId: number; puntoNombre: string; nivelCloro: number; estado: string; fechaHora: string; atendida: boolean; tieneAccion: boolean }
-type Farm = { id: number; nombre: string }
+type Alert = { id: number; puntoId: number; puntoNombre: string; nivelCloro: number; estado: string; fechaHora: string; atendida: boolean; cerradaPor?: string; tieneAccion: boolean }
+type Farm = { id: number; nombre: string; empresaId?: number; empresaNombre?: string; logoUrl?: string | null; ubicacion?: string | null; latitud?: number | null; longitud?: number | null }
+type Company = { id: number; nombre: string; logoUrl?: string | null; ubicacion?: string | null; latitud?: number | null; longitud?: number | null }
 type User = { id: number; nombre: string; correo: string; direccion: string; rol: string; granjasIds: number[] }
+type ManagedUser = { id: number; nombre: string; correo: string; direccion: string; rol: string; granjas: Farm[] }
 type Session = { token: string; usuario: User }
-type OfflineMeasurement = { localId: string; ownerId: number; payload: { puntoId: number; nivelCloroMgL: number; fechaHora: string }; createdAt: string }
+type MeasurementPayload = { puntoId: number; nivelCloroMgL: number; fechaHora: string; tipoCloro?: string; temperaturaAguaC?: number; temperaturaAmbienteC?: number; humedadPorcentaje?: number; latitud?: number; longitud?: number; precisionGpsMetros?: number; instrumento?: string; metodo?: string; observaciones?: string }
+type OfflineMeasurement = { localId: string; ownerId: number; payload: MeasurementPayload; createdAt: string; status?: 'pending' | 'syncing' | 'error'; attempts?: number; lastError?: string }
 type CachedSnapshot = { points: Point[]; measurements: Measurement[]; alerts: Alert[] }
 type AuthMode = 'login' | 'register' | 'recover'
-const API = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
+type Section = 'inicio' | 'mediciones' | 'mapa' | 'historial' | 'alertas' | 'perfil'
+type ChlorineState = 'normal' | 'advertencia' | 'critico'
+class ApiConnectionError extends Error {}
+const API = (import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8080' : '')).replace(/\/+$/, '')
 const DB_NAME = 'medicion-cloro-offline'
+const ADMIN_ROLES = ['JEFATURA', 'ADMINISTRADOR', 'ADMINISTRADOR_PLATAFORMA']
 
 function openOfflineDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -78,7 +91,12 @@ export default function App() {
     return stored ? JSON.parse(stored) as Session : null
   })
   const [authMode, setAuthMode] = useState<AuthMode>('login')
+  const [loginRoleHint, setLoginRoleHint] = useState<'ADMINISTRADOR' | 'SUPERVISOR' | 'OPERARIO'>('OPERARIO')
+  const [rememberEmail, setRememberEmail] = useState(localStorage.getItem('cloro-remember-email') === 'true')
+  const [rememberedEmail, setRememberedEmail] = useState(localStorage.getItem('cloro-remembered-email') ?? '')
+  const [registrationPassword, setRegistrationPassword] = useState('')
   const [farms, setFarms] = useState<Farm[]>([])
+  const [companies, setCompanies] = useState<Company[]>([])
   const [points, setPoints] = useState<Point[]>([])
   const [measurements, setMeasurements] = useState<Measurement[]>([])
   const [alerts, setAlerts] = useState<Alert[]>([])
@@ -87,26 +105,171 @@ export default function App() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [online, setOnline] = useState(navigator.onLine)
   const [editing, setEditing] = useState<Measurement | null>(null)
   const [editingPoint, setEditingPoint] = useState<Point | null>(null)
+  const [editingCompany, setEditingCompany] = useState<Company | null>(null)
+  const [editingFarm, setEditingFarm] = useState<Farm | null>(null)
   const [photoUrl, setPhotoUrl] = useState('')
+  const [measurementGps, setMeasurementGps] = useState<{ latitud: number; longitud: number; precisionGpsMetros: number } | null>(null)
+  const [gpsMessage, setGpsMessage] = useState('')
+  const [measurementLevel, setMeasurementLevel] = useState('')
+  const [measurementPointId, setMeasurementPointId] = useState('')
+  const [retryIdempotency, setRetryIdempotency] = useState<{ fingerprint: string; key: string } | null>(null)
+  const [measurementFormDirty, setMeasurementFormDirty] = useState(false)
+  const [updateAvailable, setUpdateAvailable] = useState(false)
+  const [lastSyncAt, setLastSyncAt] = useState(localStorage.getItem('cloro-last-sync') ?? '')
+  const measurementFormRef = useRef<HTMLFormElement>(null)
+  const authSubmitLock = useRef(false)
+  const [section, setSection] = useState<Section>('inicio')
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => localStorage.getItem('cloro-theme') === 'light' ? 'light' : 'dark')
+  const [farmFilter, setFarmFilter] = useState('all')
+  const [companyFilter, setCompanyFilter] = useState('all')
+  const [pointFilter, setPointFilter] = useState('all')
+  const [alertFilter, setAlertFilter] = useState<'active' | 'resolved' | 'all'>('active')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('cloro-theme', theme)
+  }, [theme])
+
+  useEffect(() => {
+    const showUpdate = () => setUpdateAvailable(true)
+    window.addEventListener('cloro-update-available', showUpdate)
+    return () => window.removeEventListener('cloro-update-available', showUpdate)
+  }, [])
+
+  function applyAvailableUpdate() {
+    if (busy) return
+    if (measurementFormDirty && !window.confirm('Hay una medición sin guardar. Si actualizas ahora, se descartarán esos campos. ¿Continuar?')) return
+    setUpdateAvailable(false)
+    window.dispatchEvent(new Event('cloro-apply-update'))
+  }
+
+  useEffect(() => {
+    const onOnline = () => { setOnline(true); void syncPending() }
+    const onOffline = () => setOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => { window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline) }
+  }, [session])
+
+  const farmsForCompany = useMemo(() => farms.filter(farm => companyFilter === 'all' || farm.empresaId === Number(companyFilter)), [farms, companyFilter])
+  useEffect(() => {
+    if (session?.usuario.rol === 'OPERARIO' && farmsForCompany.length &&
+        (farmFilter === 'all' || !farmsForCompany.some(farm => String(farm.id) === farmFilter))) {
+      setFarmFilter(String(farmsForCompany[0].id))
+      setPointFilter('all')
+    }
+  }, [session?.usuario.rol, farmsForCompany, farmFilter])
+  const visiblePoints = useMemo(() => points.filter(point => {
+    const farmAllowed = farmsForCompany.some(farm => farm.id === point.granjaId)
+    return farmAllowed && (farmFilter === 'all' || point.granjaId === Number(farmFilter))
+  }), [points, farmsForCompany, farmFilter])
+  const filteredMeasurements = useMemo(() => measurements.filter(item => {
+    const point = points.find(candidate => candidate.id === item.puntoId)
+    if (!point) return false
+    if (!farmsForCompany.some(farm => farm.id === point.granjaId)) return false
+    if (farmFilter !== 'all' && point.granjaId !== Number(farmFilter)) return false
+    if (pointFilter !== 'all' && item.puntoId !== Number(pointFilter)) return false
+    const day = item.fechaHora?.slice(0, 10) ?? ''
+    if (fromDate && day < fromDate) return false
+    if (toDate && day > toDate) return false
+    return true
+  }), [measurements, points, farmsForCompany, farmFilter, pointFilter, fromDate, toDate])
+  const alertsForSelection = useMemo(() => alerts.filter(alert => {
+    const point = points.find(item => item.id === alert.puntoId)
+    if (!point || !farmsForCompany.some(farm => farm.id === point.granjaId)) return false
+    if (farmFilter !== 'all' && point.granjaId !== Number(farmFilter)) return false
+    return true
+  }), [alerts, points, farmsForCompany, farmFilter])
+  const visibleAlerts = useMemo(() => alertsForSelection.filter(alert => alertFilter === 'all' || (alertFilter === 'active' ? !alert.atendida : alert.atendida)), [alertsForSelection, alertFilter])
+  const statistics = useMemo(() => {
+    const values = filteredMeasurements.map(item => Number(item.nivelCloroMgL)).filter(Number.isFinite)
+    const average = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
+    const deviation = values.length > 1 && average !== null
+      ? Math.sqrt(values.reduce((sum, value) => sum + (value - average) ** 2, 0) / values.length)
+      : 0
+    const within = filteredMeasurements.filter(item => {
+      const point = points.find(candidate => candidate.id === item.puntoId)
+      const value = Number(item.nivelCloroMgL)
+      return value >= (point?.normalBajo ?? 3) && value <= (point?.normalAlto ?? 5)
+    }).length
+    const distribution = filteredMeasurements.reduce((counts, item) => {
+      counts[stateFor(Number(item.nivelCloroMgL), points.find(point => point.id === item.puntoId))] += 1
+      return counts
+    }, { normal: 0, advertencia: 0, critico: 0 })
+    const now = new Date()
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    const weekAgo = startToday - 6 * 24 * 60 * 60 * 1000
+    const monthAgo = startToday - 29 * 24 * 60 * 60 * 1000
+    const inRange = (item: Measurement, start: number) => new Date(item.fechaHora).getTime() >= start
+    const anomalyIds = values.length >= 8 && deviation > 0
+      ? new Set(filteredMeasurements.filter(item => Math.abs(Number(item.nivelCloroMgL) - (average ?? 0)) / deviation > 3).map(item => item.id))
+      : new Set<number>()
+    return {
+      total: values.length,
+      average,
+      minimum: values.length ? Math.min(...values) : null,
+      maximum: values.length ? Math.max(...values) : null,
+      deviation,
+      compliance: values.length ? Math.round(within / values.length * 100) : null,
+      distribution,
+      today: filteredMeasurements.filter(item => inRange(item, startToday)).length,
+      week: filteredMeasurements.filter(item => inRange(item, weekAgo)).length,
+      month: filteredMeasurements.filter(item => inRange(item, monthAgo)).length,
+      anomalyIds,
+    }
+  }, [filteredMeasurements, points])
+  const todayKey = new Date().toLocaleDateString('en-CA')
+  const measuredPointIdsToday = new Set(measurements.filter(item => item.fechaHora?.slice(0, 10) === todayKey).map(item => item.puntoId))
+  const pointsWithoutReadingToday = visiblePoints.filter(point => !measuredPointIdsToday.has(point.id)).length
+  const selectedCompanyName = companies.find(company => String(company.id) === companyFilter)?.nombre
+  const selectedFarmName = farmFilter === 'all' ? 'Todas las granjas autorizadas' : farmsForCompany.find(farm => String(farm.id) === farmFilter)?.nombre
+  const measurementPoint = visiblePoints.find(point => point.id === Number(measurementPointId))
+    ?? visiblePoints.find(point => point.id === Number(pointFilter)) ?? visiblePoints[0]
+  const parsedMeasurementLevel = Number(measurementLevel.trim().replace(',', '.'))
+  const liveMeasurementStatus: ChlorineState | null = measurementLevel.trim() && Number.isFinite(parsedMeasurementLevel)
+    ? stateFor(parsedMeasurementLevel, measurementPoint) : null
 
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const response = await fetch(`${API}${path}`, {
-      ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(session ? { Authorization: `Bearer ${session.token}` } : {}),
-        ...init.headers,
-      },
-    })
+    if (!API) throw new Error('No se configuró VITE_API_BASE_URL para esta compilación. Vuelve a generar la PWA con la dirección HTTPS del backend.')
+    const controller = new AbortController()
+    const isAuthenticationRequest = path.startsWith('/api/v1/auth/')
+    // Safari en iPhone puede tardar más en la primera conexión TLS o al despertar el backend.
+    // Un plazo corto hacía que fetch se cancelara antes de recibir respuesta.
+    const timeout = window.setTimeout(() => controller.abort(), isAuthenticationRequest ? 45000 : 30000)
+    let response: Response
+    try {
+      response = await fetch(`${API}${path}`, {
+        ...init,
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session ? { Authorization: `Bearer ${session.token}` } : {}),
+          ...init.headers,
+        },
+      })
+    } catch (cause) {
+      if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) {
+        throw new Error(isAuthenticationRequest
+          ? 'El servidor tardó demasiado en responder. Comprueba la conexión y vuelve a intentarlo.'
+          : 'La solicitud tardó demasiado. Comprueba la conexión y vuelve a intentarlo.')
+      }
+      throw new ApiConnectionError('No se pudo conectar con el servidor. Comprueba la red y la dirección de la API.')
+    } finally { window.clearTimeout(timeout) }
     if (!response.ok) {
       if (response.status === 401 && session) {
         sessionStorage.removeItem('session')
         setSession(null)
       }
+      const endpoint = new URL(response.url).pathname
       throw new Error(response.status === 401 ? 'La sesión venció o las credenciales son incorrectas.' :
-        response.status === 403 ? 'Tu rol no tiene permiso para esta operación.' : `La solicitud falló (${response.status}).`)
+        response.status === 403 ? 'Tu rol no tiene permiso para esta operación.' :
+          response.status === 404 ? `El backend no encontró ${endpoint}. Verifica la URL base y que la versión de la API esté activa.` :
+            `La solicitud a ${endpoint} falló (${response.status}).`)
     }
     return response.status === 204 ? undefined as T : await response.json() as T
   }
@@ -114,11 +277,14 @@ export default function App() {
   async function load() {
     if (!session) return
     try {
-      const [nextPoints, nextMeasurements, nextAlerts, nextProfile, queued] = await Promise.all([
+      const [nextCompanies, nextFarms, nextPoints, nextMeasurements, nextAlerts, nextProfile, queued] = await Promise.all([
+        request<Company[]>('/api/v1/empresas'),
+        request<Farm[]>('/api/v1/granjas'),
         request<Point[]>('/api/v1/puntos'), request<Measurement[]>('/api/v1/mediciones'),
         request<Alert[]>('/api/v1/alertas'), request<User>('/api/v1/usuarios/perfil'), pendingMeasurements(session.usuario.id),
       ])
-      setPoints(nextPoints); setMeasurements(nextMeasurements); setAlerts(nextAlerts); setProfile(nextProfile); setPending(queued)
+      setCompanies(nextCompanies); setFarms(nextFarms); setPoints(nextPoints); setMeasurements(nextMeasurements); setAlerts(nextAlerts); setProfile(nextProfile); setPending(queued)
+      setCompanyFilter(current => (current === 'all' || !nextCompanies.some(company => String(company.id) === current)) && nextCompanies.length ? String(nextCompanies[0].id) : current)
       await saveSnapshot(session.usuario.id, { points: nextPoints, measurements: nextMeasurements, alerts: nextAlerts })
       setError('')
     } catch (cause) {
@@ -132,14 +298,27 @@ export default function App() {
     }
   }
 
-  useEffect(() => {
-    void (async () => { try { setFarms(await request<Farm[]>('/api/v1/auth/granjas')) } catch { /* network message appears on submit */ } })()
-  }, [])
   useEffect(() => { void load() }, [session])
+  useEffect(() => {
+    if (!session) return
+    const refreshAlerts = () => { if (document.visibilityState === 'visible') void load() }
+    window.addEventListener('focus', refreshAlerts)
+    const timer = window.setInterval(refreshAlerts, 30000)
+    return () => { window.removeEventListener('focus', refreshAlerts); window.clearInterval(timer) }
+  }, [session])
 
   async function submitAuth(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError(''); setMessage('')
+    event.preventDefault()
+    if (authSubmitLock.current) return
+    authSubmitLock.current = true
+    setBusy(true); setError(''); setMessage('')
     const data = new FormData(event.currentTarget)
+    if (authMode === 'register' && data.get('clave') !== data.get('claveConfirmacion')) {
+      setError('Las contraseñas no coinciden.')
+      authSubmitLock.current = false
+      setBusy(false)
+      return
+    }
     try {
       if (authMode === 'recover') {
         await request('/api/v1/auth/recuperar-clave', { method: 'POST', body: JSON.stringify({ correo: data.get('correo'), codigo: data.get('codigo'), claveNueva: data.get('claveNueva') }) })
@@ -150,27 +329,68 @@ export default function App() {
           ? { nombre: data.get('nombre'), correo: data.get('correo'), direccion: data.get('direccion'), clave: data.get('clave'), rol: data.get('rol'), granjasIds: data.getAll('granjasIds').map(Number) }
           : { correo: data.get('correo'), clave: data.get('clave') }
         const result = await request<Session>(register ? '/api/v1/auth/registro' : '/api/v1/auth/login', { method: 'POST', body: JSON.stringify(body) })
+        if (!register) {
+          if (rememberEmail) {
+            localStorage.setItem('cloro-remember-email', 'true')
+            localStorage.setItem('cloro-remembered-email', String(body.correo))
+            setRememberedEmail(String(body.correo))
+          } else {
+            localStorage.removeItem('cloro-remember-email')
+            localStorage.removeItem('cloro-remembered-email')
+            setRememberedEmail('')
+          }
+        }
         sessionStorage.setItem('session', JSON.stringify(result)); setSession(result)
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo completar la solicitud.') }
-    finally { setBusy(false) }
+    finally { authSubmitLock.current = false; setBusy(false) }
   }
 
   async function saveMeasurement(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('')
     const form = event.currentTarget
     const data = new FormData(form)
-    const payload = { puntoId: Number(data.get('puntoId')), nivelCloroMgL: Number(data.get('nivel')), fechaHora: new Date().toISOString().slice(0, 19) }
+    const optionalNumber = (name: string) => { const value = String(data.get(name) ?? '').trim(); return value ? Number(value.replace(',', '.')) : undefined }
+    const enteredLevel = Number(String(data.get('nivel') ?? '').trim().replace(',', '.'))
+    if (!Number.isFinite(enteredLevel) || enteredLevel < 0 || enteredLevel > 20) {
+      setError('La concentración debe ser un número entre 0 y 20 mg/L.'); setBusy(false); return
+    }
+    const selectedPoint = visiblePoints.find(point => point.id === Number(data.get('puntoId')))
+    if (!selectedPoint || (session?.usuario.rol === 'OPERARIO' &&
+        (farmFilter === 'all' || selectedPoint.granjaId !== Number(farmFilter)))) {
+      setError('Selecciona una granja autorizada y un punto de medición de esa granja.'); setBusy(false); return
+    }
+    const payload: MeasurementPayload = {
+      puntoId: Number(data.get('puntoId')), nivelCloroMgL: enteredLevel, fechaHora: new Date().toISOString().slice(0, 19),
+      tipoCloro: String(data.get('tipoCloro') || 'CLORO_LIBRE'), temperaturaAguaC: optionalNumber('temperaturaAguaC'),
+      temperaturaAmbienteC: optionalNumber('temperaturaAmbienteC'), humedadPorcentaje: optionalNumber('humedadPorcentaje'),
+      latitud: measurementGps?.latitud, longitud: measurementGps?.longitud, precisionGpsMetros: measurementGps?.precisionGpsMetros,
+      instrumento: String(data.get('instrumento') || '').trim() || undefined, metodo: String(data.get('metodo') || '').trim() || undefined,
+      observaciones: String(data.get('observaciones') || '').trim() || undefined,
+    }
+    const fingerprint = JSON.stringify(payload)
+    const requestId = editing ? null : retryIdempotency?.fingerprint === fingerprint ? retryIdempotency.key : crypto.randomUUID()
+    if (requestId) setRetryIdempotency({ fingerprint, key: requestId })
     try {
       if (editing) await request(`/api/v1/mediciones/${editing.id}`, { method: 'PUT', body: JSON.stringify(payload) })
-      else await request('/api/v1/mediciones', { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(payload) })
-      form.reset(); setEditing(null); setMessage(editing ? 'Medición actualizada.' : 'Medición guardada.'); await load()
+      else await request('/api/v1/mediciones', { method: 'POST', headers: { 'Idempotency-Key': requestId! }, body: JSON.stringify(payload) })
+      form.reset(); setEditing(null); setMeasurementGps(null); setGpsMessage(''); setMeasurementLevel(''); setMeasurementPointId(''); setRetryIdempotency(null); setMessage(editing ? 'Medición actualizada y recibida por el servidor.' : 'Medición guardada y recibida por el servidor.'); await load()
     } catch (cause) {
-      if (!editing && (!navigator.onLine || cause instanceof TypeError)) {
-        const item: OfflineMeasurement = { localId: crypto.randomUUID(), ownerId: session?.usuario.id ?? 0, payload, createdAt: new Date().toISOString() }
-        await savePending(item); setPending(current => [...current, item]); form.reset(); setMessage('Medición guardada localmente. Se sincronizará cuando haya conexión.')
+      if (!editing && (!online || cause instanceof ApiConnectionError || cause instanceof TypeError || (cause instanceof DOMException && cause.name === 'AbortError'))) {
+        const item: OfflineMeasurement = { localId: requestId!, ownerId: session?.usuario.id ?? 0, payload, createdAt: new Date().toISOString(), status: 'pending', attempts: 0 }
+        await savePending(item); setPending(current => [...current.filter(existing => existing.localId !== item.localId), item]); form.reset(); setMeasurementGps(null); setGpsMessage(''); setMeasurementLevel(''); setMeasurementPointId(''); setRetryIdempotency(null); setMessage('La medición quedó pendiente solo en este dispositivo; aún no hay confirmación del servidor. Se reintentará con la misma clave para evitar duplicados.')
       } else setError(cause instanceof Error ? cause.message : 'No se pudo guardar la medición.')
     } finally { setBusy(false) }
+  }
+
+  function captureMeasurementGps() {
+    setGpsMessage('Solicitando ubicación del dispositivo…')
+    if (!navigator.geolocation) { setGpsMessage('Este navegador no ofrece geolocalización. Puedes guardar la medición sin GPS.'); return }
+    navigator.geolocation.getCurrentPosition(
+      position => { const captured = { latitud: position.coords.latitude, longitud: position.coords.longitude, precisionGpsMetros: position.coords.accuracy }; setMeasurementGps(captured); setGpsMessage(`Ubicación obtenida con precisión estimada de ${Math.round(captured.precisionGpsMetros)} m. Es evidencia complementaria, no prueba de presencia.`) },
+      cause => { setMeasurementGps(null); setGpsMessage(cause.code === cause.PERMISSION_DENIED ? 'Permiso de ubicación denegado. Puedes continuar sin GPS.' : cause.code === cause.TIMEOUT ? 'No se obtuvo ubicación a tiempo. Reintenta o continúa sin GPS.' : 'No se pudo obtener ubicación. Comprueba el servicio de localización.') },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 },
+    )
   }
 
   async function syncPending() {
@@ -179,15 +399,22 @@ export default function App() {
     try {
       const queued = await pendingMeasurements(session.usuario.id)
       for (const item of queued) {
-        await request('/api/v1/mediciones', { method: 'POST', headers: { 'Idempotency-Key': item.localId }, body: JSON.stringify(item.payload) })
+        await savePending({ ...item, status: 'syncing', attempts: (item.attempts ?? 0) + 1, lastError: undefined })
+        setPending(current => current.map(entry => entry.localId === item.localId ? { ...entry, status: 'syncing', attempts: (entry.attempts ?? 0) + 1, lastError: undefined } : entry))
+        try { await request('/api/v1/mediciones', { method: 'POST', headers: { 'Idempotency-Key': item.localId }, body: JSON.stringify(item.payload) }) }
+        catch (cause) {
+          const lastError = cause instanceof Error ? cause.message : 'No se pudo sincronizar.'
+          const failed = { ...item, status: 'error' as const, attempts: (item.attempts ?? 0) + 1, lastError }
+          await savePending(failed); setPending(current => current.map(entry => entry.localId === item.localId ? failed : entry))
+          throw cause
+        }
         await removePending(item.localId)
       }
-      setPending(await pendingMeasurements(session.usuario.id)); setMessage('Sincronización completada.'); await load()
+      setPending(await pendingMeasurements(session.usuario.id)); setMessage(queued.length ? 'El servidor confirmó la recepción de las mediciones pendientes.' : 'No hay mediciones pendientes.'); await load()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'La sincronización quedó pendiente.') }
     finally { setBusy(false) }
   }
 
-  useEffect(() => { const onOnline = () => { void syncPending() }; window.addEventListener('online', onOnline); return () => window.removeEventListener('online', onOnline) }, [session])
 
   async function deleteMeasurement(id: number) {
     try { await request(`/api/v1/mediciones/${id}`, { method: 'DELETE' }); setMessage('Medición eliminada.'); await load() }
@@ -212,7 +439,7 @@ export default function App() {
     if (!('Notification' in window)) { setError('Este navegador no ofrece notificaciones web.'); return }
     const permission = await Notification.requestPermission()
     if (permission === 'granted') {
-      const openAlerts = alerts.filter(alert => !alert.atendida).length
+      const openAlerts = alertsForSelection.filter(alert => !alert.atendida).length
       if (openAlerts) new Notification('Alertas de cloro', { body: `Hay ${openAlerts} alertas abiertas.` })
       else setMessage('No hay alertas abiertas.')
     } else setError('No se autorizó el permiso de notificaciones.')
@@ -234,40 +461,384 @@ export default function App() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo guardar el punto.') }
   }
 
+  async function saveCompany(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const body = { nombre: String(data.get('nombre')).trim(), logoUrl: String(data.get('logoUrl') || '').trim() || null,
+      ubicacion: String(data.get('ubicacion') || '').trim() || null,
+      latitud: data.get('latitud') ? Number(data.get('latitud')) : null,
+      longitud: data.get('longitud') ? Number(data.get('longitud')) : null }
+    try {
+      if (editingCompany) await request(`/api/v1/empresas/${editingCompany.id}`, { method: 'PUT', body: JSON.stringify(body) })
+      else await request('/api/v1/empresas', { method: 'POST', body: JSON.stringify(body) })
+      setEditingCompany(null); setMessage(editingCompany ? 'Empresa actualizada.' : 'Empresa creada.'); await load()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo guardar la empresa.') }
+  }
+
+  async function saveFarm(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const body = { empresaId: Number(data.get('empresaId')), nombre: String(data.get('nombre')).trim(),
+      logoUrl: String(data.get('logoUrl') || '').trim() || null, ubicacion: String(data.get('ubicacion') || '').trim() || null,
+      latitud: data.get('latitud') ? Number(data.get('latitud')) : null,
+      longitud: data.get('longitud') ? Number(data.get('longitud')) : null }
+    try {
+      if (editingFarm) await request(`/api/v1/granjas/${editingFarm.id}`, { method: 'PUT', body: JSON.stringify(body) })
+      else await request('/api/v1/granjas', { method: 'POST', body: JSON.stringify(body) })
+      setEditingFarm(null); setMessage(editingFarm ? 'Granja actualizada.' : 'Granja creada sin reiniciar el servidor.'); await load()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo guardar la granja.') }
+  }
+
+  async function saveWorker(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const body = { nombre: String(data.get('nombre')).trim(), correo: String(data.get('correo')).trim(),
+      direccion: String(data.get('direccion')).trim(), clave: String(data.get('clave')),
+      rol: String(data.get('rol')), granjasIds: data.getAll('granjasIds').map(Number) }
+    try {
+      await request('/api/v1/auth/registro', { method: 'POST', body: JSON.stringify(body) })
+      form.reset(); setMessage('Cuenta de trabajador creada y limitada a las granjas seleccionadas.')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo crear la cuenta de trabajador.') }
+  }
+
+  async function listCompanyUsers(companyId: string): Promise<ManagedUser[]> {
+    return request<ManagedUser[]>(`/api/v1/usuarios?empresaId=${encodeURIComponent(companyId)}`)
+  }
+
+  async function saveUserFarms(userId: number, companyId: string, farmIds: number[]) {
+    await request(`/api/v1/usuarios/${userId}/granjas`, { method: 'PUT', body: JSON.stringify({ empresaId: Number(companyId), granjasIds: farmIds }) })
+    setMessage('Asignaciones de granjas actualizadas.')
+    await load()
+  }
+
+  async function saveUserRole(userId: number, companyId: string, role: string) {
+    await request(`/api/v1/usuarios/${userId}/rol`, { method: 'PUT', body: JSON.stringify({ empresaId: Number(companyId), rol: role }) })
+    setMessage('Rol actualizado según los permisos de la empresa.')
+    await load()
+  }
+
   async function deletePoint(id: number) {
     if (!window.confirm('¿Eliminar este punto de medición?')) return
     try { await request(`/api/v1/puntos/${id}`, { method: 'DELETE' }); setMessage('Punto eliminado.'); await load() }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo eliminar el punto.') }
   }
 
-  if (!session) return <main className="auth">
-    <div className="brand"><span className="drop">◈</span><p>CONTROL DE CALIDAD</p><h1>Medición de<br />cloro en línea</h1><small>Monitoreo claro para cada punto.</small></div>
-    <form className="card" onSubmit={submitAuth}>
-      <nav className="tabs"><button type="button" className={authMode === 'login' ? 'selected' : 'quiet'} onClick={() => setAuthMode('login')}>Entrar</button><button type="button" className={authMode === 'register' ? 'selected' : 'quiet'} onClick={() => setAuthMode('register')}>Registro</button><button type="button" className={authMode === 'recover' ? 'selected' : 'quiet'} onClick={() => setAuthMode('recover')}>Recuperar</button></nav>
-      <h2>{authMode === 'login' ? 'Iniciar sesión' : authMode === 'register' ? 'Crear cuenta' : 'Recuperar contraseña'}</h2>
+  if (!session) return <main className="auth-screen">
+    {updateAvailable && <aside className="feedback update-notice" role="status">Hay una actualización lista. <button type="button" className="text-button" disabled={busy} onClick={applyAvailableUpdate}>Actualizar ahora</button></aside>}
+    <section className="auth-art"><img src="/images/aqua-farm-monitoring.jpg" alt="Medici&#243;n de calidad de agua en una granja" /><div className="auth-art-shade"><div className="brand-lockup"><img src="/logo-mark.svg" alt="" /><span className="brand-name">Medici&#243;n de cloro<br />en l&#237;nea</span></div><p className="eyebrow">CONTROL DE CALIDAD DEL AGUA</p><h1>Medici&#243;n de cloro<br />en l&#237;nea</h1><p>Informaci&#243;n confiable para cuidar cada punto de agua.</p></div></section>
+    <form className="card auth-card" onSubmit={submitAuth}>
+      <div className="auth-heading"><p className="eyebrow">BIENVENIDO</p><h2>{authMode === 'login' ? 'Inicia sesión' : authMode === 'register' ? 'Crea tu cuenta' : 'Recupera tu acceso'}</h2><p className="muted">Accede a tus granjas y mediciones.</p></div>
+      <nav className="tabs" aria-label="Acceso a cuenta"><button type="button" className={authMode === 'login' ? 'selected' : 'quiet'} onClick={() => { setAuthMode('login'); setError('') }}>Ingresar</button></nav>
+      {authMode === 'login' && <div className="login-role-choice"><p>Acceso para</p><div role="group" aria-label="Tipo de usuario"><button type="button" className={loginRoleHint === 'ADMINISTRADOR' ? 'role-selected' : ''} onClick={() => setLoginRoleHint('ADMINISTRADOR')}><UserRound size={15}/>Administrador</button><button type="button" className={loginRoleHint === 'SUPERVISOR' ? 'role-selected' : ''} onClick={() => setLoginRoleHint('SUPERVISOR')}><History size={15}/>Supervisor</button><button type="button" className={loginRoleHint === 'OPERARIO' ? 'role-selected' : ''} onClick={() => setLoginRoleHint('OPERARIO')}><MapPinned size={15}/>Operario</button></div><small>El rol y los permisos se validan en el servidor.</small></div>}
       {authMode === 'register' && <><label>Nombre<input name="nombre" maxLength={120} required /></label><label>Dirección<input name="direccion" maxLength={180} required /></label></>}
-      <label>Correo<input name="correo" type="email" autoComplete="username" maxLength={180} required /></label>
-      {authMode === 'register' && <><label>Contraseña<input name="clave" type="password" minLength={8} maxLength={72} autoComplete="new-password" required /></label><label>Rol<select name="rol"><option value="OPERARIO">Operario</option><option value="AUDITOR">Auditor</option></select></label><label>Granja<select name="granjasIds" required>{farms.map(farm => <option key={farm.id} value={farm.id}>{farm.nombre}</option>)}</select></label></>}
-      {authMode === 'login' && <label>Contraseña<input name="clave" type="password" autoComplete="current-password" required /></label>}
-      {authMode === 'recover' && <><label>Código de recuperación<input name="codigo" pattern="[A-Za-z0-9_-]{32}" required /></label><label>Nueva contraseña<input name="claveNueva" type="password" minLength={8} maxLength={72} required /></label><p className="muted">Solicita un código de un solo uso al administrador autorizado.</p></>}
-      {error && <p className="error">{error}</p>}{message && <p className="success">{message}</p>}<button disabled={busy}>{busy ? 'Procesando…' : authMode === 'login' ? 'Continuar' : authMode === 'register' ? 'Crear cuenta' : 'Actualizar contraseña'}</button>
+      <label>Correo<input name="correo" type="email" autoComplete="username" defaultValue={authMode === 'login' ? rememberedEmail : undefined} maxLength={180} required /></label>
+      {authMode === 'register' && <><label>Contraseña<PasswordField name="clave" autoComplete="new-password" value={registrationPassword} onChange={setRegistrationPassword} minLength={8} maxLength={72} required /></label><PasswordStrength value={registrationPassword}/><label>Confirmar contraseña<PasswordField name="claveConfirmacion" autoComplete="new-password" minLength={8} maxLength={72} required /></label><label>Rol<select name="rol"><option value="OPERARIO">Operario</option><option value="AUDITOR">Auditor</option></select></label><label>Granja<select name="granjasIds" required>{farms.map(farm => <option key={farm.id} value={farm.id}>{farm.nombre}</option>)}</select></label></>}
+      {authMode === 'login' && <><label>Contraseña<PasswordField name="clave" autoComplete="current-password" required /></label><label className="remember-email"><input type="checkbox" checked={rememberEmail} onChange={event => setRememberEmail(event.target.checked)}/> Recordar mi correo en este dispositivo</label><button type="button" className="text-button recover-link" onClick={() => setAuthMode('recover')}>Recuperar contraseña</button></>}
+      {authMode === 'recover' && <><label>Código de recuperación<input name="codigo" pattern="[A-Za-z0-9_-]{32}" required /></label><label>Nueva contraseña<PasswordField name="claveNueva" autoComplete="new-password" minLength={8} maxLength={72} required /></label><p className="muted">Solicita un código de un solo uso al administrador autorizado.</p></>}
+      {error && <p className="feedback error" role="alert">{error}</p>}{message && <p className="feedback success" role="status">{message}</p>}<button className="primary-button" disabled={busy}>{busy ? <><span className="spinner" /> Procesando…</> : authMode === 'login' ? 'Continuar' : authMode === 'register' ? 'Crear cuenta' : 'Actualizar contraseña'}</button>
     </form>
   </main>
 
-  return <main className="shell">
-    <header><div><p className="eyebrow">MEDICIÓN DE CLORO</p><h1>Hola, {(profile?.nombre ?? session.usuario.nombre).split(' ')[0]}</h1></div><button className="quiet" onClick={() => { sessionStorage.removeItem('session'); setSession(null) }}>Salir</button></header>
-    {error && <p className="error notice">{error}</p>}{message && <p className="success notice">{message}</p>}
-    <section className="summary"><div><span>Puntos</span><strong>{points.length}</strong></div><div><span>Lecturas</span><strong>{measurements.length}</strong></div><div><span>Alertas abiertas</span><strong>{alerts.filter(alert => !alert.atendida).length}</strong></div></section>
-    {pending.length > 0 && <section className="card sync"><span>{pending.length} lecturas pendientes</span><button disabled={busy} onClick={() => void syncPending()}>Sincronizar</button></section>}
-    {session.usuario.rol === 'JEFATURA' && <section className="card"><h2>Administrar puntos</h2><form key={editingPoint?.id ?? 'new-point'} onSubmit={savePoint}><label>Granja<select name="granjaId" defaultValue={editingPoint?.granjaId ?? farms[0]?.id} required>{farms.map(farm => <option key={farm.id} value={farm.id}>{farm.nombre}</option>)}</select></label><label>Nombre<input name="nombre" maxLength={100} defaultValue={editingPoint?.nombre} required /></label><label>Código<input name="codigo" maxLength={30} defaultValue={editingPoint?.codigo} required /></label><label>Ubicación<input name="ubicacion" maxLength={150} defaultValue={editingPoint?.ubicacion} /></label><label>Densidad<input name="densidad" maxLength={50} defaultValue={editingPoint?.densidad ?? 'Media'} required /></label><label>Galpón<input name="galpon" maxLength={100} defaultValue={editingPoint?.galpon} required /></label><label>Tipo<input name="tipo" maxLength={50} defaultValue={editingPoint?.tipo} required /></label><div className="thresholds"><label>Crítico bajo<input name="criticoBajo" type="number" min="0" step="0.001" defaultValue={editingPoint?.criticoBajo ?? 0} /></label><label>Normal bajo<input name="normalBajo" type="number" min="0" step="0.001" defaultValue={editingPoint?.normalBajo ?? 1} /></label><label>Normal alto<input name="normalAlto" type="number" min="0" step="0.001" defaultValue={editingPoint?.normalAlto ?? 3} /></label><label>Crítico alto<input name="criticoAlto" type="number" min="0" step="0.001" defaultValue={editingPoint?.criticoAlto ?? 4} /></label></div><button>{editingPoint ? 'Actualizar punto' : 'Crear punto'}</button>{editingPoint && <button type="button" className="quiet" onClick={() => setEditingPoint(null)}>Cancelar</button>}</form>{points.map(point => <article className="row" key={point.id}><div><strong>{point.codigo} · {point.nombre}</strong><small>{point.galpon} · {point.tipo}</small></div><button className="quiet" onClick={() => setEditingPoint(point)}>Editar</button><button className="quiet" onClick={() => void deletePoint(point.id)}>Eliminar</button></article>)}</section>}
-    <section className="card"><h2>{editing ? 'Editar medición' : 'Nueva medición'}</h2><form key={editing?.id ?? 'new'} onSubmit={saveMeasurement}><label>Punto<select name="puntoId" required defaultValue={editing?.puntoId}>{points.map(point => <option key={point.id} value={point.id}>{point.codigo} · {point.nombre}</option>)}</select></label><label>Cloro (mg/L)<input name="nivel" type="number" min="0" max="20" step="0.001" defaultValue={editing?.nivelCloroMgL} required /></label><button disabled={busy || points.length === 0}>Guardar medición</button>{editing && <button type="button" className="quiet" onClick={() => setEditing(null)}>Cancelar edición</button>}</form></section>
-    <section className="card"><div className="section-head"><h2>Historial</h2><button className="quiet" onClick={() => void load()}>Actualizar</button></div>{measurements.slice(0, 40).map(item => <article className="row" key={item.id}><div><strong>{points.find(point => point.id === item.puntoId)?.codigo ?? `Punto ${item.puntoId}`}</strong><small>{item.fechaHora ? new Date(item.fechaHora).toLocaleString('es-CL') : 'Sin fecha'}</small></div><b>{Number(item.nivelCloroMgL).toFixed(3)} mg/L</b>{['OPERARIO','SUPERVISOR','JEFATURA'].includes(session.usuario.rol) && <button className="quiet" onClick={() => setEditing(item)}>Editar</button>}{session.usuario.rol === 'JEFATURA' && <button className="quiet" onClick={() => void deleteMeasurement(item.id)}>Eliminar</button>}</article>)}</section>
-    <section className="card"><div className="section-head"><h2>Alertas</h2><button className="quiet" onClick={() => void enableNotifications()}>Activar avisos</button></div>{alerts.length === 0 && <p className="muted">Sin alertas para mostrar.</p>}{alerts.map(alert => <article className="row" key={alert.id}><div><strong>{alert.puntoNombre} · {alert.estado}</strong><small>{Number(alert.nivelCloro).toFixed(3)} mg/L · {new Date(alert.fechaHora).toLocaleString('es-CL')}</small></div>{!alert.tieneAccion && ['SUPERVISOR','JEFATURA'].includes(session.usuario.rol) && <button className="quiet" onClick={() => void addCorrectiveAction(alert.id)}>Registrar acción</button>}{!alert.atendida && ['SUPERVISOR','JEFATURA'].includes(session.usuario.rol) && <button className="quiet" onClick={() => void closeAlert(alert.id)}>Cerrar</button>}</article>)}</section>
-    <section className="card"><h2>Perfil</h2><form key={profile ? `${profile.nombre}-${profile.direccion}` : 'profile-loading'} onSubmit={saveProfile}><label>Nombre<input name="nombre" defaultValue={profile?.nombre ?? session.usuario.nombre} maxLength={120} required /></label><label>Correo<input value={profile?.correo ?? session.usuario.correo} readOnly /></label><label>Dirección<input name="direccion" defaultValue={profile?.direccion ?? ''} maxLength={180} required /></label><button>Guardar perfil</button></form></section>
-    <section className="card"><h2>Cámara y galería</h2><label>Tomar foto o elegir desde Fotos<input type="file" accept="image/*" capture="environment" onChange={event => { const file=event.target.files?.[0];if(photoUrl)URL.revokeObjectURL(photoUrl);setPhotoUrl(file?URL.createObjectURL(file):'') }} /></label>{photoUrl && <img className="photo" src={photoUrl} alt="Vista previa local" />}<p className="muted">La fotografía se conserva en esta vista del dispositivo. El backend actual no tiene una ruta de carga.</p></section>
-    <section className="card"><h2>Clima de la granja</h2><Weather /></section>
-    <p className="muted foot">Rol {session.usuario.rol}. Las lecturas pendientes permanecen en IndexedDB. El historial en caché es de solo lectura sin conexión.</p>
+  return <main className="shell" data-section={section} data-theme={theme}>
+    {updateAvailable && <aside className="feedback update-notice" role="status">Hay una actualización lista. <button type="button" className="text-button" disabled={busy} onClick={applyAvailableUpdate}>Actualizar ahora</button></aside>}
+    <header className="app-header"><div className="app-title"><img src="/logo-mark.svg" alt="" /><div><p className="eyebrow">MEDICIÓN DE CLORO EN LÍNEA</p><h1>Hola, {(profile?.nombre ?? session.usuario.nombre).split(' ')[0]}</h1><small className="header-context">{session.usuario.rol}{selectedCompanyName ? ' '+String.fromCharCode(183)+' '+selectedCompanyName : ''}{selectedFarmName ? ' '+String.fromCharCode(183)+' '+selectedFarmName : ''}</small></div></div><div className="header-actions"><span className={online ? 'connection-state online' : 'connection-state offline'}><i />{online ? 'Conectado' : 'Sin conexión'}</span><button className="icon-button notification-button" aria-label={`${alertsForSelection.filter(alert => !alert.atendida).length} alertas activas`} onClick={() => { setSection('alertas'); void load() }}><BellIcon/>{alertsForSelection.some(alert => !alert.atendida) && <b className="notification-count">{alertsForSelection.filter(alert => !alert.atendida).length}</b>}</button><button className="icon-button" aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18}/> : <Moon size={18}/>}</button><button className="quiet-button" onClick={() => { sessionStorage.removeItem('session'); setSession(null) }}>Salir</button></div></header>
+    <div className="page-content">
+    <CompanySwitcher companies={companies} farms={farmsForCompany} companyId={companyFilter} farmId={farmFilter} allowAll={session.usuario.rol !== 'OPERARIO'}
+      onCompany={id => { setCompanyFilter(id); setFarmFilter('all'); setPointFilter('all') }} onFarm={id => { setFarmFilter(id); setPointFilter('all') }} />
+    <RoleWorkspace role={session.usuario.rol} company={companies.find(item => String(item.id) === companyFilter)?.nombre ?? ''}
+      farms={farmsForCompany.length} alerts={alertsForSelection.filter(alert => !alert.atendida).length} pending={pending.length}
+      onNavigate={setSection} onSync={() => void syncPending()} />
+    {ADMIN_ROLES.includes(session.usuario.rol) && <CompanyAdminPanel companies={companies} farms={farms} activeCompanyId={companyFilter} actorRole={session.usuario.rol}
+      onSaveCompany={saveCompany} onEditCompany={setEditingCompany} editingCompany={editingCompany}
+      onSaveFarm={saveFarm} onEditFarm={setEditingFarm} editingFarm={editingFarm} onSaveWorker={saveWorker}
+      onLoadUsers={listCompanyUsers} onSaveUserFarms={saveUserFarms} onSaveUserRole={saveUserRole} />}
+    {error && <p className="feedback error notice" role="alert">{error}</p>}{message && <p className="feedback success notice" role="status">{message}</p>}
+    <section id="inicio" className="dashboard-hero"><img src="/images/aqua-farm-monitoring.jpg" alt="Técnico midiendo la calidad del agua en una granja" /><div className="dashboard-hero-overlay"><p className="eyebrow">PANEL DE OPERACIONES</p><h2>Calidad de agua, en tiempo real</h2><p>Revisa el estado de los puntos y las últimas mediciones registradas.</p></div></section>
+    <MapPanel id="mapa" farms={farmsForCompany.filter(farm => farmFilter === 'all' || farm.id === Number(farmFilter))} />
+    <div id="dashboard-filters"><DateRangeFilters farms={farmsForCompany} points={visiblePoints} farmFilter={farmFilter} pointFilter={pointFilter} fromDate={fromDate} toDate={toDate} onFarm={value => { setFarmFilter(value); setPointFilter('all') }} onPoint={setPointFilter} onDates={(from, to) => { setFromDate(from); setToDate(to); setError('') }} onClear={() => { setFromDate(''); setToDate(''); setFarmFilter('all'); setPointFilter('all') }} onError={setError} /></div>
+    <section id="dashboard-metrics" className="summary metric-grid"><MetricCard label="Puntos" value={visiblePoints.length.toString()} detail="En tus granjas autorizadas" icon="◉" tone="blue"/><MetricCard label="Mediciones" value={statistics.total.toLocaleString('es-CL')} detail={`${statistics.today} hoy · ${statistics.week} últimos 7 días · ${statistics.month} últimos 30`} icon="▤" tone="teal"/><MetricCard label="Promedio de cloro" value={statistics.average === null ? '—' : `${statistics.average.toFixed(2)} mg/L`} detail="De los datos filtrados" icon="≈" tone="green"/><MetricCard label="Puntos sin lectura hoy" value={pointsWithoutReadingToday.toString()} detail="No equivale a tareas atrasadas: no existe agenda configurada" icon="◷" tone={pointsWithoutReadingToday ? 'red' : 'green'}/><MetricCard label="Alertas abiertas" value={alertsForSelection.filter(alert => !alert.atendida).length.toString()} detail={`${alertsForSelection.filter(alert => alert.atendida).length} resueltas`} icon="!" tone={alertsForSelection.some(alert => !alert.atendida) ? 'red' : 'green'}/></section>
+    {pending.length > 0 && <section className="sync-banner"><span className="sync-symbol">↻</span><span className="sync-copy"><strong>{pending.length} mediciones pendientes</strong><small>La confirmación del servidor se indica por separado del guardado local.</small><span className="pending-status-list">{pending.slice(0, 3).map(item => <small key={item.localId}>{item.status === 'syncing' ? 'Sincronizando' : item.status === 'error' ? `Error (intento ${item.attempts ?? 0})` : 'Pendiente'} · {new Date(item.createdAt).toLocaleString('es-CL')}{item.lastError ? ` · ${item.lastError}` : ''}</small>)}{pending.length > 3 && <small>Y {pending.length - 3} más…</small>}</span></span><button className="secondary-button" disabled={busy || !online} onClick={() => void syncPending()}>{busy ? 'Enviando…' : 'Reintentar sincronización'}</button></section>}
+    <div id="dashboard-analytics" className="analytics-grid"><section className="card trend-panel"><div className="section-head"><div><p className="eyebrow">ANÁLISIS HISTÓRICO</p><h2>Tendencia de cloro</h2></div><span className="panel-note">{filteredMeasurements.length} lecturas</span></div><TrendChart measurements={filteredMeasurements}/><h3 className="chart-subtitle">Lecturas por estado</h3><StatusBars counts={statistics.distribution}/></section><section className="card stats-panel"><div className="section-head"><div><p className="eyebrow">ESTADÍSTICAS</p><h2>Rango y variación</h2></div></div><div className="stat-line"><span>Mínimo</span><strong>{statistics.minimum === null ? '—' : `${statistics.minimum.toFixed(2)} mg/L`}</strong></div><div className="stat-line"><span>Máximo</span><strong>{statistics.maximum === null ? '—' : `${statistics.maximum.toFixed(2)} mg/L`}</strong></div><div className="stat-line"><span>Desviación estándar</span><strong>{statistics.total < 2 ? '—' : `${statistics.deviation.toFixed(3)} mg/L`}</strong></div><div className="stat-line"><span>Dentro del rango normal</span><strong>{statistics.compliance === null ? '—' : `${statistics.compliance}%`}</strong></div><div className="range-bar"><span style={{width:`${statistics.compliance ?? 0}%`}}/></div><p className="muted small-copy">Calculado sobre datos reales y los rangos configurados por punto.</p></section></div>
+    <section id="point-grid" className="point-grid" aria-label="Estado de los puntos de medición">{visiblePoints.map(point => { const latest = measurements.filter(item => item.puntoId === point.id).sort((a,b) => b.fechaHora.localeCompare(a.fechaHora))[0]; const value = latest ? Number(latest.nivelCloroMgL) : Number(point.nivelActual); const status = Number.isFinite(value) ? stateFor(value, point) : 'sin-datos'; return <article className="card point-card" key={point.id}><div className="point-card-top"><span className={`status-pill ${status}`}>{status === 'sin-datos' ? 'Sin datos' : statusLabel(status)}</span><small>{point.codigo}</small></div><h3>{point.nombre}</h3><p className="muted">{point.ubicacion || point.galpon || 'Punto de medición'}</p><strong className="point-reading">{Number.isFinite(value) ? `${value.toFixed(3)} mg/L` : '—'}</strong><small className="muted">Rango normal: {point.normalBajo ?? 3}–{point.normalAlto ?? 5} mg/L</small><button className="text-button" onClick={() => { setPointFilter(String(point.id)); setSection('historial') }}>Ver historial →</button></article>})}{visiblePoints.length === 0 && <EmptyState text="No hay puntos disponibles para estos filtros."/>}</section>
+    {ADMIN_ROLES.includes(session.usuario.rol) && <section id="points-admin" className="card manager-panel"><details><summary>Administrar puntos de medición</summary><form key={editingPoint?.id ?? 'new-point'} onSubmit={savePoint} className="form-grid"><label>Granja<select name="granjaId" defaultValue={editingPoint?.granjaId ?? farms[0]?.id} required>{farmsForCompany.filter(farm => farmFilter === 'all' || farm.id === Number(farmFilter)).map(farm => <option key={farm.id} value={farm.id}>{farm.nombre}</option>)}</select></label><label>Nombre<input name="nombre" maxLength={100} defaultValue={editingPoint?.nombre} required /></label><label>Código<input name="codigo" maxLength={30} defaultValue={editingPoint?.codigo} required /></label><label>Ubicación<input name="ubicacion" maxLength={150} defaultValue={editingPoint?.ubicacion} /></label><label>Densidad<input name="densidad" maxLength={50} defaultValue={editingPoint?.densidad ?? 'Media'} required /></label><label>Galpón<input name="galpon" maxLength={100} defaultValue={editingPoint?.galpon} required /></label><label>Tipo<input name="tipo" maxLength={50} defaultValue={editingPoint?.tipo} required /></label><div className="thresholds"><label>Crítico bajo<input name="criticoBajo" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.criticoBajo ?? 2} required /></label><label>Normal bajo<input name="normalBajo" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.normalBajo ?? 3} required /></label><label>Normal alto<input name="normalAlto" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.normalAlto ?? 5} required /></label><label>Crítico alto<input name="criticoAlto" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.criticoAlto ?? 6} required /></label></div><div className="form-actions"><button className="primary-button">{editingPoint ? 'Actualizar punto' : 'Crear punto'}</button>{editingPoint && <button type="button" className="secondary-button" onClick={() => setEditingPoint(null)}>Cancelar</button>}</div></form><div className="managed-list">{visiblePoints.map(point => <article className="managed-row" key={point.id}><span><strong>{point.codigo} · {point.nombre}</strong><small>{point.galpon} · {point.tipo}</small></span><button className="text-button" onClick={() => setEditingPoint(point)}>Editar</button><button className="danger-button" onClick={() => void deletePoint(point.id)}>Eliminar</button></article>)}</div></details></section>}
+    {pending.length > 0 && <section id="sync" className="card sync"><span>{pending.length} lecturas pendientes de sincronizar</span><button className="secondary-button" disabled={busy || !online} onClick={() => void syncPending()}>Sincronizar ahora</button></section>}
+    <section id="mediciones" className="card form-panel"><div className="section-head"><div><p className="eyebrow">REGISTRO EN TERRENO</p><h2>{editing ? 'Editar medición' : 'Nueva medición'}</h2><p className="muted small-copy">Responsable asignado por la sesión autenticada.</p></div></div><form key={editing?.id ?? 'new'} onSubmit={saveMeasurement} className="form-grid"><label>Granja y punto<select name="puntoId" required defaultValue={editing?.puntoId ?? (pointFilter !== 'all' ? pointFilter : visiblePoints[0]?.id)} onChange={event => setMeasurementPointId(event.target.value)}>{visiblePoints.map(point => <option key={point.id} value={point.id}>{farms.find(farm => farm.id === point.granjaId)?.nombre ?? `Granja ${point.granjaId}`} · {point.codigo} · {point.nombre}</option>)}</select></label><label>Tipo de cloro<select name="tipoCloro" defaultValue="CLORO_LIBRE"><option value="CLORO_LIBRE">Cloro libre</option><option value="CLORO_TOTAL">Cloro total</option></select></label><label>Cloro libre (mg/L)<input name="nivel" type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?" minLength={1} maxLength={7} value={measurementLevel} onChange={event => setMeasurementLevel(event.target.value)} placeholder="Ej.: 3,25" required /></label><MeasurementRangeIndicator point={measurementPoint} value={parsedMeasurementLevel} status={liveMeasurementStatus}/><label>Temperatura del agua (°C)<input name="temperaturaAguaC" type="number" inputMode="decimal" min="-10" max="100" step="0.01" /></label><label>Temperatura ambiental (°C)<input name="temperaturaAmbienteC" type="number" inputMode="decimal" min="-70" max="80" step="0.01" /></label><label>Humedad ambiental (%)<input name="humedadPorcentaje" type="number" inputMode="decimal" min="0" max="100" step="0.01" /></label><label>Instrumento utilizado<input name="instrumento" maxLength={120} autoComplete="off" /></label><label>Método de medición<input name="metodo" maxLength={120} /></label><label className="full-field">Observaciones<textarea name="observaciones" maxLength={1000} rows={3} /></label><div className="gps-capture full-field"><button type="button" className="secondary-button" onClick={captureMeasurementGps}>⌖ Obtener ubicación GPS</button>{measurementGps && <strong>Lat. {measurementGps.latitud.toFixed(6)} · Lon. {measurementGps.longitud.toFixed(6)} · ±{Math.round(measurementGps.precisionGpsMetros)} m</strong>}<p className="muted small-copy" role="status">{gpsMessage || 'La ubicación solo se solicita al pulsar el botón. Puedes guardar sin GPS.'}</p></div><p className="field-hint">Validación de ingreso: 0 a 20 mg/L. Temperatura y humedad se ingresan manualmente; el clima externo no se mezcla con estas lecturas.</p><div className="form-actions"><button className="primary-button" disabled={busy || visiblePoints.length === 0}>{busy ? <><span className="spinner"/> Guardando…</> : editing ? 'Guardar cambios' : 'Guardar y enviar medición'}</button>{editing && <button type="button" className="secondary-button" onClick={() => setEditing(null)}>Cancelar edición</button>}</div></form></section>
+    <section id="historial" className="card history-panel"><div className="section-head"><div><p className="eyebrow">DATOS REGISTRADOS</p><h2>Historial de mediciones</h2></div><div className="form-actions"><button className="text-button" onClick={() => void load()}>Actualizar</button><button className="secondary-button" disabled={!filteredMeasurements.length} onClick={() => exportMeasurementsCsv(filteredMeasurements, points)}>Exportar CSV</button></div></div><DateRangeFilters farms={farmsForCompany} points={visiblePoints} farmFilter={farmFilter} pointFilter={pointFilter} fromDate={fromDate} toDate={toDate} onFarm={value => { setFarmFilter(value); setPointFilter('all') }} onPoint={setPointFilter} onDates={(from, to) => { setFromDate(from); setToDate(to); setError('') }} onClear={() => { setFromDate(''); setToDate(''); setFarmFilter('all'); setPointFilter('all') }} onError={setError}/><TrendChart measurements={filteredMeasurements}/>{filteredMeasurements.slice(0, 100).map(item => { const point = points.find(candidate => candidate.id === item.puntoId); const status = stateFor(Number(item.nivelCloroMgL), point); return <article className="row history-row" key={item.id}><span className={`status-dot ${status}`} /><div><strong>{point?.codigo ?? `Punto ${item.puntoId}`} · {point?.nombre ?? 'Punto'}</strong><small>{item.fechaHora ? new Date(item.fechaHora).toLocaleString('es-CL') : 'Sin fecha'}</small></div><b>{Number(item.nivelCloroMgL).toFixed(3)} mg/L</b><span className={`status-pill ${status}`}>{statusLabel(status)}</span>{statistics.anomalyIds.has(item.id) && <span className="anomaly-tag">Posible anomalía</span>}{['OPERARIO','SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="text-button" onClick={() => { setEditing(item); setMeasurementPointId(String(item.puntoId)); setMeasurementLevel(String(item.nivelCloroMgL)); setSection('mediciones') }}>Editar</button>}{ADMIN_ROLES.includes(session.usuario.rol) && <button className="danger-button" onClick={() => void deleteMeasurement(item.id)}>Eliminar</button>}</article>})}{filteredMeasurements.length === 0 && <EmptyState text="No hay mediciones para mostrar con estos filtros."/>}{statistics.total > 0 && statistics.total < 8 && <p className="muted small-copy">La detección estadística de posibles anomalías se habilita desde 8 mediciones.</p>}</section>
+    <section id="alertas" className="card alert-panel"><div className="section-head"><div><p className="eyebrow">SEGUIMIENTO</p><h2>Centro de alertas</h2><p className="muted small-copy">Leer una alerta no la cierra; solo supervisión puede resolverla tras acción correctiva y lectura normal.</p></div><div className="alert-tools"><label>Mostrar<select aria-label="Filtrar alertas" value={alertFilter} onChange={event => setAlertFilter(event.target.value as 'active' | 'resolved' | 'all')}><option value="active">Activas ({alertsForSelection.filter(alert => !alert.atendida).length})</option><option value="resolved">Resueltas ({alertsForSelection.filter(alert => alert.atendida).length})</option><option value="all">Todas ({alertsForSelection.length})</option></select></label><button className="secondary-button" onClick={() => void enableNotifications()}>Activar avisos locales</button></div></div>{alertsForSelection.length === 0 && <EmptyState text="Sin alertas para esta granja."/>}{alertsForSelection.length > 0 && visibleAlerts.length === 0 && <EmptyState text="No hay alertas en esta categoría."/>}{visibleAlerts.map(alert => <article className={`alert-row ${alert.atendida ? 'resolved' : 'active'}`} key={alert.id}><span className="alert-mark">{alert.atendida ? '✓' : '!'}</span><div className="alert-body"><strong>{alert.puntoNombre} · {alert.atendida ? 'Cerrada / resuelta' : `Activa · ${alert.estado}`}</strong><small>{Number(alert.nivelCloro).toFixed(3)} mg/L · {new Date(alert.fechaHora).toLocaleString('es-CL')}</small>{alert.cerradaPor && <small>Resuelta por {alert.cerradaPor}</small>}<div className="form-actions">{!alert.tieneAccion && ['SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="text-button" onClick={() => void addCorrectiveAction(alert.id)}>Registrar acción correctiva</button>}{!alert.atendida && ['SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="primary-button" onClick={() => void closeAlert(alert.id)}>Cerrar alerta (requiere lectura normal)</button>}</div></div></article>)}</section>
+    <section id="perfil" className="card profile-panel"><div className="section-head"><div><p className="eyebrow">CUENTA</p><h2>Mi perfil</h2></div><span className="role-badge">{session.usuario.rol}</span></div><form key={profile ? `${profile.nombre}-${profile.direccion}` : 'profile-loading'} onSubmit={saveProfile} className="form-grid"><label>Nombre<input name="nombre" defaultValue={profile?.nombre ?? session.usuario.nombre} maxLength={120} required /></label><label>Correo<input value={profile?.correo ?? session.usuario.correo} readOnly /></label><label>Dirección<input name="direccion" defaultValue={profile?.direccion ?? ''} maxLength={180} required /></label><button className="primary-button">Guardar perfil</button></form><hr/><button className="theme-setting" onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}><span><strong>Apariencia</strong><small>Preferencia guardada en este dispositivo</small></span><span className="theme-switch">{theme === 'dark' ? 'Modo oscuro ☾' : 'Modo claro ☼'}</span></button></section>
+    <section id="foto" className="card photo-panel"><h2>Cámara y galería</h2><label className="file-picker">Tomar foto o elegir desde Fotos<input type="file" accept="image/*" capture="environment" onChange={event => { const file=event.target.files?.[0];if(photoUrl)URL.revokeObjectURL(photoUrl);setPhotoUrl(file?URL.createObjectURL(file):'') }} /></label>{photoUrl && <img className="photo" src={photoUrl} alt="Vista previa local" />}<p className="muted small-copy">La foto se previsualiza en este dispositivo. El backend todavía no ofrece una ruta de carga.</p></section>
+    <section id="clima" className="card weather-panel"><div className="section-head"><div><p className="eyebrow">CONDICIONES EXTERNAS</p><h2>Clima de la granja</h2></div><span className="weather-icon">☀</span></div><Weather /></section>
+    <p className="muted foot">Rol {session.usuario.rol}. Las lecturas pendientes permanecen en IndexedDB. El historial guardado en caché es de solo lectura sin conexión.</p>
+    </div>
+    <nav className="bottom-nav" aria-label="Navegación principal">{[{id:'inicio',label:'Inicio',icon:<Home size={19}/>},{id:'mediciones',label:'Mediciones',icon:<ClipboardPlus size={19}/>},{id:'mapa',label:'Mapa',icon:<MapPinned size={19}/>},{id:'historial',label:'Historial',icon:<History size={19}/>},{id:'alertas',label:'Alertas',icon:<Bell size={19}/>},{id:'perfil',label:'Perfil',icon:<UserRound size={19}/> }].map(item => <button key={item.id} className={section === item.id ? 'nav-active' : ''} onClick={() => setSection(item.id as Section)} aria-current={section === item.id ? 'page' : undefined}><span aria-hidden="true">{item.icon}</span><small>{item.label}</small></button>)}</nav>
   </main>
+}
+
+function MapPanel({ id, farms }: { id: string; farms: Farm[] }) {
+  const [location, setLocation] = useState<[number, number] | null>(null)
+  const mappedFarms = farms.filter(farm => Number.isFinite(farm.latitud) && Number.isFinite(farm.longitud))
+  const center: [number, number] | null = location ?? (mappedFarms[0] ? [mappedFarms[0].latitud!, mappedFarms[0].longitud!] : null)
+  function locate() {
+    if (!navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(position => {
+      setLocation([position.coords.latitude, position.coords.longitude])
+    }, () => undefined, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 })
+  }
+  return <section id={id} className="card map-panel" aria-label="Mapa GPS de granjas autorizadas">
+    <div className="section-head"><div><p className="eyebrow">UBICACIONES AUTORIZADAS</p><h2>Mapa GPS</h2><p className="muted small-copy">Solo se solicitan coordenadas del dispositivo cuando presionas el botón.</p></div>
+      <button type="button" className="secondary-button map-locate" onClick={locate}><LocateFixed size={17}/> Mi ubicación</button></div>
+    {center ? <div className="map-frame"><MapContainer center={center} zoom={12} scrollWheelZoom={false} key={`${center[0]}-${center[1]}`}>
+      <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+      {mappedFarms.map(farm => <CircleMarker key={farm.id} center={[farm.latitud!, farm.longitud!]} radius={8} pathOptions={{ color: '#00c9b7', fillColor: '#087f8c', fillOpacity: 0.9 }}><Popup>{farm.nombre}</Popup></CircleMarker>)}
+      {location && <CircleMarker center={location} radius={7} pathOptions={{ color: '#fff', fillColor: '#2585ff', fillOpacity: 1 }}><Popup>Ubicación actual del dispositivo</Popup></CircleMarker>}
+      {location && <MapFocus center={location}/>}
+    </MapContainer></div> : <div className="map-empty"><MapPinned size={22}/><p>Las granjas seleccionadas no tienen coordenadas registradas.</p><small>El mapa no inventa ni aproxima ubicaciones.</small></div>}
+    <p className="map-attribution">Mapa base de OpenStreetMap · puede requerir conexión a Internet.</p>
+  </section>
+}
+
+function MapFocus({ center }: { center: [number, number] }) {
+  const map = useMap()
+  useEffect(() => { map.setView(center, Math.max(map.getZoom(), 14), { animate: true }) }, [center, map])
+  return null
+}
+
+function CompanySwitcher({ companies, farms, companyId, farmId, onCompany, onFarm, allowAll }: {
+  companies: Company[]; farms: Farm[]; companyId: string; farmId: string
+  onCompany: (id: string) => void; onFarm: (id: string) => void; allowAll: boolean
+}) {
+  return <section className="card tenant-switcher" aria-label="Contexto de empresa y granja">
+    <label>Empresa activa<select aria-label="Seleccionar empresa" value={companyId} onChange={event => onCompany(event.target.value)}>
+      {companies.map(company => <option key={company.id} value={String(company.id)}>{company.nombre}</option>)}
+    </select></label>
+    <label>Granja activa<select aria-label="Seleccionar granja" value={farmId} onChange={event => onFarm(event.target.value)}>
+      {allowAll && <option value="all">Todas las granjas autorizadas de esta empresa</option>}
+      {farms.map(farm => <option key={farm.id} value={String(farm.id)}>{farm.nombre}</option>)}
+    </select></label>
+  </section>
+}
+
+function RoleWorkspace({ role, company, farms, alerts, pending, onNavigate, onSync }: {
+  role: string; company: string; farms: number; alerts: number; pending: number
+  onNavigate: (section: Section) => void; onSync: () => void
+}) {
+  const admin = ADMIN_ROLES.includes(role)
+  const title = admin ? 'Panel de administración' : role === 'SUPERVISOR' ? 'Panel de supervisión' : role === 'AUDITOR' ? 'Panel de auditoría' : 'Panel de terreno'
+  const description = admin ? 'Configura empresas, granjas, trabajadores y puntos autorizados.' :
+    role === 'SUPERVISOR' ? 'Revisa lecturas, alertas activas e historial de las granjas asignadas.' :
+      role === 'AUDITOR' ? 'Consulta mediciones e historial de forma de solo lectura.' :
+        'Selecciona tu granja autorizada y registra mediciones de terreno.'
+  return <section className="card role-workspace" aria-label={title}>
+    <div><p className="eyebrow">{role === 'JEFATURA' ? 'ADMINISTRADOR · ROL LEGADO' : role === 'ADMINISTRADOR_PLATAFORMA' ? 'ADMINISTRADOR PRINCIPAL' : role}</p><h2>{title}</h2><p className="muted">{description}</p>
+      <small>{company || 'Empresa asignada'} · {farms} granjas autorizadas</small></div>
+    <div className="role-workspace-actions">
+      {admin && <button className="secondary-button" onClick={() => document.querySelector('#company-admin')?.scrollIntoView({ behavior: 'smooth' })}>Administrar empresas</button>}
+      {role === 'SUPERVISOR' && <button className="secondary-button" onClick={() => onNavigate('alertas')}>Revisar alertas ({alerts})</button>}
+      {role === 'OPERARIO' && <button className="primary-button" onClick={() => onNavigate('mediciones')}>Registrar medición</button>}
+      {role !== 'AUDITOR' && pending > 0 && <button className="secondary-button" onClick={onSync}>Sincronizar ({pending})</button>}
+      <button className="text-button" onClick={() => onNavigate('historial')}>Ver historial</button>
+    </div>
+  </section>
+}
+
+function CompanyAdminPanel({ companies, farms, activeCompanyId, actorRole, editingCompany, editingFarm, onSaveCompany, onEditCompany, onSaveFarm, onEditFarm, onSaveWorker, onLoadUsers, onSaveUserFarms, onSaveUserRole }: {
+  companies: Company[]; farms: Farm[]; activeCompanyId: string; actorRole: string; editingCompany: Company | null; editingFarm: Farm | null
+  onSaveCompany: (event: React.FormEvent<HTMLFormElement>) => void; onEditCompany: (company: Company | null) => void
+  onSaveFarm: (event: React.FormEvent<HTMLFormElement>) => void; onEditFarm: (farm: Farm | null) => void
+  onSaveWorker: (event: React.FormEvent<HTMLFormElement>) => void
+  onLoadUsers: (companyId: string) => Promise<ManagedUser[]>
+  onSaveUserFarms: (userId: number, companyId: string, farmIds: number[]) => Promise<void>
+  onSaveUserRole: (userId: number, companyId: string, role: string) => Promise<void>
+}) {
+  const [workerCompanyId, setWorkerCompanyId] = useState('')
+  const activeCompany = activeCompanyId !== 'all' ? activeCompanyId : String(companies[0]?.id ?? '')
+  const selectedCompanyId = workerCompanyId || activeCompany
+  const selectedCompany = companies.find(company => String(company.id) === selectedCompanyId) ?? companies[0]
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([])
+  const [userLoadError, setUserLoadError] = useState('')
+  const isPlatformAdmin = actorRole === 'ADMINISTRADOR_PLATAFORMA'
+  useEffect(() => {
+    if (!activeCompany) { setManagedUsers([]); return }
+    let active = true
+    void onLoadUsers(activeCompany).then(users => { if (active) { setManagedUsers(users); setUserLoadError('') } })
+      .catch(cause => { if (active) setUserLoadError(cause instanceof Error ? cause.message : 'No se pudieron cargar los usuarios de la empresa.') })
+    return () => { active = false }
+  }, [activeCompany])
+
+  async function submitFarmAssignments(event: React.FormEvent<HTMLFormElement>, user: ManagedUser) {
+    event.preventDefault()
+    const ids = new FormData(event.currentTarget).getAll('granjasIds').map(Number)
+    try {
+      await onSaveUserFarms(user.id, activeCompany, ids)
+      setManagedUsers(await onLoadUsers(activeCompany))
+      setUserLoadError('')
+    } catch (cause) { setUserLoadError(cause instanceof Error ? cause.message : 'No se pudieron guardar las asignaciones.') }
+  }
+
+  async function submitRole(event: React.FormEvent<HTMLFormElement>, user: ManagedUser) {
+    event.preventDefault()
+    const role = String(new FormData(event.currentTarget).get('rol'))
+    try {
+      await onSaveUserRole(user.id, activeCompany, role)
+      setManagedUsers(await onLoadUsers(activeCompany))
+      setUserLoadError('')
+    } catch (cause) { setUserLoadError(cause instanceof Error ? cause.message : 'No se pudo actualizar el rol.') }
+  }
+  return <section id="company-admin" className="card manager-panel">
+    <details><summary>Administrar empresas, granjas y trabajadores</summary>
+      <h3>Empresas autorizadas</h3>
+      {isPlatformAdmin && <form key={editingCompany?.id ?? 'new-company'} onSubmit={onSaveCompany} className="form-grid">
+        <label>Nombre de la empresa<input name="nombre" maxLength={120} defaultValue={editingCompany?.nombre} required /></label>
+        <label>Logotipo (URL opcional)<input name="logoUrl" type="url" maxLength={500} defaultValue={editingCompany?.logoUrl ?? ''} /></label>
+        <label>Ubicación<input name="ubicacion" maxLength={255} defaultValue={editingCompany?.ubicacion ?? ''} /></label>
+        <label>Latitud<input name="latitud" type="number" min="-90" max="90" step="any" defaultValue={editingCompany?.latitud ?? ''} /></label>
+        <label>Longitud<input name="longitud" type="number" min="-180" max="180" step="any" defaultValue={editingCompany?.longitud ?? ''} /></label>
+        <button className="primary-button">{editingCompany ? 'Guardar empresa' : 'Registrar empresa'}</button>
+        {editingCompany && <button type="button" className="secondary-button" onClick={() => onEditCompany(null)}>Cancelar</button>}
+      </form>}
+      <div className="managed-list">{companies.map(company => <article className="managed-row" key={company.id}>
+        <span><strong>{company.nombre}</strong><small>{farms.filter(farm => farm.empresaId === company.id).length} granjas</small></span>
+        <button className="text-button" onClick={() => onEditCompany(company)}>Editar empresa</button>
+      </article>)}</div>
+      <h3>Granjas</h3>
+      <form key={`${editingFarm?.id ?? 'new-farm'}-${activeCompany}`} onSubmit={onSaveFarm} className="form-grid">
+        <label>Empresa<select name="empresaId" defaultValue={editingFarm?.empresaId ?? activeCompany} required>
+          {companies.map(company => <option key={company.id} value={company.id}>{company.nombre}</option>)}
+        </select></label>
+        <label>Nombre<input name="nombre" maxLength={120} defaultValue={editingFarm?.nombre} required /></label>
+        <label>Logotipo (URL opcional)<input name="logoUrl" type="url" maxLength={500} defaultValue={editingFarm?.logoUrl ?? ''} /></label>
+        <label>Ubicación<input name="ubicacion" maxLength={255} defaultValue={editingFarm?.ubicacion ?? ''} /></label>
+        <label>Latitud<input name="latitud" type="number" min="-90" max="90" step="any" defaultValue={editingFarm?.latitud ?? ''} /></label>
+        <label>Longitud<input name="longitud" type="number" min="-180" max="180" step="any" defaultValue={editingFarm?.longitud ?? ''} /></label>
+        <button className="primary-button">{editingFarm ? 'Guardar granja' : 'Registrar granja'}</button>
+        {editingFarm && <button type="button" className="secondary-button" onClick={() => onEditFarm(null)}>Cancelar</button>}
+      </form>
+      <div className="managed-list">{farms.map(farm => <article className="managed-row" key={farm.id}>
+        <span><strong>{farm.nombre}</strong><small>{farm.empresaNombre ?? 'Empresa aún no asociada'}</small></span>
+        <button className="text-button" onClick={() => onEditFarm(farm)}>Editar granja</button>
+      </article>)}</div>
+      <h3>Crear trabajador en una empresa</h3>
+      <form onSubmit={onSaveWorker} className="form-grid">
+        <label>Empresa<select value={selectedCompanyId} onChange={event => setWorkerCompanyId(event.target.value)} required>
+          {companies.map(company => <option key={company.id} value={company.id}>{company.nombre}</option>)}
+        </select></label>
+        <label>Nombre<input name="nombre" maxLength={120} required /></label>
+        <label>Correo<input name="correo" type="email" maxLength={180} required /></label>
+        <label>Dirección<input name="direccion" maxLength={180} required /></label>
+        <label>Contraseña inicial<input name="clave" type="password" minLength={8} maxLength={72} autoComplete="new-password" required /></label>
+        <label>Rol<select name="rol"><option value="OPERARIO">Operario</option><option value="SUPERVISOR">Supervisor</option>{isPlatformAdmin && <option value="ADMINISTRADOR">Administrador de esta empresa</option>}<option value="AUDITOR">Auditor</option></select></label>
+        <label>Granjas autorizadas<select name="granjasIds" multiple required>
+          {farms.filter(farm => farm.empresaId === Number(selectedCompanyId)).map(farm => <option key={farm.id} value={farm.id}>{farm.nombre}</option>)}
+        </select></label>
+        <p className="muted small-copy">Elige una o varias granjas; el servidor rechaza asignaciones fuera de las empresas administradas.</p>
+        <button className="primary-button">Crear cuenta</button>
+      </form>
+      <h3>Usuarios y asignaciones de {selectedCompany?.nombre ?? 'la empresa'}</h3>
+      {userLoadError && <p className="feedback error" role="alert">{userLoadError}</p>}
+      <div className="managed-list">{managedUsers.map(user => <article className="managed-row user-assignment" key={user.id}>
+        <div><strong>{user.nombre}</strong><small>{user.correo} · {user.rol}</small></div>
+        <form className="user-farm-assignment" onSubmit={event => void submitFarmAssignments(event, user)}>
+          <label>Granjas<select name="granjasIds" multiple defaultValue={user.granjas.map(farm => String(farm.id))}>
+            {farms.filter(farm => farm.empresaId === Number(activeCompany)).map(farm => <option key={farm.id} value={farm.id}>{farm.nombre}</option>)}
+          </select></label>
+          <button className="secondary-button">Guardar granjas</button>
+        </form>
+        {isPlatformAdmin && <form className="user-role-assignment" onSubmit={event => void submitRole(event, user)}>
+          <label>Rol<select name="rol" defaultValue={user.rol}><option value="ADMINISTRADOR">Administrador de empresa</option><option value="SUPERVISOR">Supervisor</option><option value="OPERARIO">Operario</option><option value="AUDITOR">Auditor</option></select></label>
+          <button className="text-button">Guardar rol</button>
+        </form>}
+      </article>)}</div>
+      {managedUsers.length === 0 && !userLoadError && <p className="muted small-copy">No hay cuentas administrables asignadas a esta empresa.</p>}
+    </details>
+  </section>
+}
+
+function PasswordField({ name, autoComplete, value, onChange, minLength, maxLength, required }: {
+  name: string; autoComplete: string; value?: string; onChange?: (value: string) => void
+  minLength?: number; maxLength?: number; required?: boolean
+}) {
+  const [visible, setVisible] = useState(false)
+  return <span className="password-control"><input name={name} type={visible ? 'text' : 'password'} autoComplete={autoComplete} value={value} onChange={onChange ? event => onChange(event.target.value) : undefined} minLength={minLength} maxLength={maxLength} required={required}/><button type="button" className="password-toggle" onClick={() => setVisible(current => !current)} aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={visible}>{visible ? 'Ocultar' : 'Mostrar'}</button></span>
+}
+
+function PasswordStrength({ value }: { value: string }) {
+  const score = [value.length >= 8, value.length >= 12, /[a-z]/.test(value) && /[A-Z]/.test(value), /\d/.test(value), /[^A-Za-z0-9]/.test(value)].filter(Boolean).length
+  const label = !value ? 'Mínimo 8 caracteres' : score < 3 ? 'Débil' : score < 5 ? 'Aceptable' : 'Fuerte'
+  return <div className="password-strength" aria-live="polite"><div className="strength-bars" aria-hidden="true">{[1, 2, 3, 4, 5].map(level => <i key={level} className={level <= score ? `filled strength-${score}` : ''}/>)}</div><small>Seguridad de contraseña: {label}. Usa una combinación larga y única.</small></div>
+}
+
+function stateFor(value: number, point?: Point): ChlorineState {
+  if (value < (point?.normalBajo ?? 3) || value > (point?.normalAlto ?? 5)) {
+    return value < (point?.criticoBajo ?? 2) || value > (point?.criticoAlto ?? 6) ? 'critico' : 'advertencia'
+  }
+  return 'normal'
+}
+
+function statusLabel(status: ChlorineState): string {
+  return status === 'normal' ? 'En rango' : status === 'advertencia' ? 'Advertencia' : 'Crítico'
+}
+
+function MetricCard({ label, value, detail, tone }: { label: string; value: string; detail: string; icon: ReactNode; tone: string }) {
+  const Icon = label === 'Puntos' ? MapPinned : label === 'Mediciones' ? ClipboardPlus : label === 'Promedio de cloro' ? History : label === 'Alertas abiertas' ? Bell : LocateFixed
+  return <article className={`metric-card tone-${tone}`}><span className="metric-icon" aria-hidden="true"><Icon size={18} strokeWidth={1.8}/></span><span className="metric-label">{label}</span><strong>{value}</strong><small>{detail}</small></article>
+}
+
+function MeasurementRangeIndicator({ point, value, status }: { point?: Point; value: number; status: ChlorineState | null }) {
+  const criticalLow = point?.criticoBajo ?? 2
+  const normalLow = point?.normalBajo ?? 3
+  const normalHigh = point?.normalAlto ?? 5
+  const criticalHigh = point?.criticoAlto ?? 6
+  const validInput = Number.isFinite(value) && value >= 0 && value <= 20
+  const fmt = (number: number) => number.toFixed(3)
+  const stateText = status === 'critico' ? 'Crítico: requiere atención inmediata y genera una alerta.'
+    : status === 'advertencia' ? 'Advertencia: fuera del rango normal; el sistema registrará la alerta.'
+      : status === 'normal' ? 'Normal: dentro del rango operativo del punto.'
+        : 'Ingresa una concentración para ver su clasificación.'
+  return <div className="measurement-range full-field" aria-live="polite">
+    <p className={`range-current ${status ?? ''}`}>{status ? `${value.toFixed(3)} mg/L · ${statusLabel(status)}` : stateText}</p>
+    <div className="range-legend">
+      <span className="range-normal"><b>Normal</b><small>{fmt(normalLow)}–{fmt(normalHigh)} mg/L, inclusive</small></span>
+      <span className="range-warning"><b>Advertencia</b><small>{fmt(criticalLow)}–&lt;{fmt(normalLow)} y &gt;{fmt(normalHigh)}–{fmt(criticalHigh)} mg/L</small></span>
+      <span className="range-critical"><b>Crítico</b><small>&lt;{fmt(criticalLow)} o &gt;{fmt(criticalHigh)} mg/L</small></span>
+    </div>
+    {status && !validInput && <small className="range-invalid">El valor se clasifica, pero no se puede guardar: la validación de ingreso admite de 0 a 20 mg/L.</small>}
+    <small className="muted">Rangos operacionales del punto {point?.codigo ?? ''}; no modifican el límite de validación del formulario.</small>
+  </div>
+}
+
+function BellIcon() {
+  return <svg className="bell-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+}
+
+function TrendChart({ measurements }: { measurements: Measurement[] }) {
+  const values = [...measurements].sort((a, b) => a.fechaHora.localeCompare(b.fechaHora)).slice(-30)
+  if (values.length < 2) return <div className="chart-empty">Se necesitan al menos dos mediciones para mostrar una tendencia.</div>
+  const readings = values.map(item => Number(item.nivelCloroMgL)).filter(Number.isFinite)
+  const min = Math.min(...readings); const max = Math.max(...readings); const spread = max - min || 1
+  const points = readings.map((value, index) => `${(index / (readings.length - 1)) * 100},${92 - ((value - min) / spread) * 76}`).join(' ')
+  return <div className="chart-wrap"><svg className="trend-chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Gráfico de tendencia con ${readings.length} mediciones, mínimo ${min.toFixed(2)} y máximo ${max.toFixed(2)} miligramos por litro`}><line x1="0" y1="16" x2="100" y2="16"/><line x1="0" y1="54" x2="100" y2="54"/><line x1="0" y1="92" x2="100" y2="92"/><polyline points={points}/>{readings.map((value, index) => <circle key={`${index}-${value}`} cx={(index / (readings.length - 1)) * 100} cy={92 - ((value - min) / spread) * 76} r="1.6"/>)}</svg><div className="chart-axis"><span>{min.toFixed(2)} mg/L</span><span>{max.toFixed(2)} mg/L</span></div></div>
+}
+
+function EmptyState({ text }: { text: string }) { return <p className="empty-state">{text}</p> }
+
+function StatusBars({ counts }: { counts: Record<ChlorineState, number> }) {
+  const total = counts.normal + counts.advertencia + counts.critico
+  const rows: Array<{ id: ChlorineState; label: string }> = [
+    { id: 'normal', label: 'En rango' }, { id: 'advertencia', label: 'Advertencia' }, { id: 'critico', label: 'Crítico' },
+  ]
+  return <div className="status-bars" aria-label={`Distribución de ${total} mediciones según estado`}>
+    {rows.map(row => <div className="status-bar-row" key={row.id}><span>{row.label}</span><div className="status-bar-track"><i className={row.id} style={{ width: `${total ? counts[row.id] / total * 100 : 0}%` }}/></div><b>{counts[row.id]}</b></div>)}
+    {!total && <small className="muted">Sin lecturas dentro del filtro actual.</small>}
+  </div>
+}
+
+function exportMeasurementsCsv(measurements: Measurement[], points: Point[]) {
+  const safe = (value: string | number) => { const text = String(value).replace(/[\r\n]+/g, ' '); return /^[=+@-]/.test(text) ? `'${text}` : text }
+  const quote = (value: string | number) => `"${safe(value).replace(/"/g, '""')}"`
+  const rows = [['Fecha', 'Punto', 'Granja ID', 'Cloro (mg/L)'], ...measurements.map(item => { const point = points.find(candidate => candidate.id === item.puntoId); return [item.fechaHora, point?.nombre ?? item.puntoId, point?.granjaId ?? '', Number(item.nivelCloroMgL).toFixed(3)] })]
+  const blob = new Blob(['\ufeff' + rows.map(row => row.map(quote).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'mediciones-cloro.csv'; anchor.click(); URL.revokeObjectURL(url)
 }
 
 function Weather() {

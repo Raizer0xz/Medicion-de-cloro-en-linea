@@ -62,6 +62,7 @@ $env:SERVER_SSL_ENABLED = 'true'
 $env:SERVER_SSL_KEY_STORE = ([Uri]::new((Resolve-Path $certificatePath).Path)).AbsoluteUri
 $env:SERVER_SSL_KEY_STORE_PASSWORD = $pfxPassphrase
 $env:SERVER_SSL_KEY_STORE_TYPE = 'PKCS12'
+$env:SPRING_JPA_HIBERNATE_DDL_AUTO = 'validate'
 $env:SPRING_PROFILES_ACTIVE = 'dev'
 
 Write-Output "API de pruebas en https://${lanAddress}:8443, ligada a medicion_cloro_qa."

@@ -1,53 +1,55 @@
-# PWA para pruebas en iPhone
+# PWA para iPhone y web
 
-La PWA usa el backend Spring Boot existente. No conecta directamente a MariaDB. Requiere que el backend permita el origen HTTPS del frontend mediante `app.cors.allowed-origins`.
+Cliente React + TypeScript que consume la API Spring Boot existente; nunca se conecta directamente a MariaDB.
 
-El icono de pantalla de inicio se distribuye en PNG de 180, 192 y 512 px, junto con el vector SVG.
-
-## Funciones conectadas
-
-Login, registro de Operario/Auditor, actualización de perfil, puntos e historial, alta/edición de mediciones, borrado autorizado para Jefatura, alertas, registro de acciones y cierre por roles autorizados, recuperación mediante código emitido por el administrador, entrada de cámara/galería y clima Open-Meteo. El JWT se guarda en `sessionStorage` y se descarta al cerrar sesión o recibir HTTP 401.
-
-Las nuevas mediciones se guardan en IndexedDB cuando el navegador está sin conexión. Al volver la conexión se reenvían con la clave local como `Idempotency-Key`. El historial se conserva en caché local de lectura. Una foto se previsualiza localmente, ya que el backend no tiene endpoint de carga. Las notificaciones son avisos locales solicitados por el usuario, no push remoto del servidor.
-
-## Build
+## Desarrollo y configuración
 
 ```powershell
 npm install
-npm run build
-npm audit
+$env:VITE_API_BASE_URL = 'http://localhost:8080'
+npm run dev
 ```
 
-La instalación auditada reportó cero vulnerabilidades. Build Tools y plugins se mantienen como dependencias de desarrollo. El override de `glob` fija `14.0.6` para Workbox y elimina los avisos transitivos sin una actualización forzada de versión mayor.
+Para compilar producción, define la URL HTTPS real de Spring Boot y luego ejecuta:
 
-## HTTPS local sin publicar
+```powershell
+$env:VITE_API_BASE_URL = 'https://api.example.invalid'
+npm run build
+```
 
-El script `scripts/New-LocalHttpsCertificate.ps1` crea una CA y certificado servidor con vigencia de 30 días para la IPv4 LAN. La clave privada de la CA se genera como **no exportable** y permanece en `Cert:\CurrentUser\My`; solo se exporta el certificado público de CA. El certificado servidor y su PFX tienen clave propia exportable porque Spring/Vite la necesitan para TLS. Todos los archivos se guardan bajo `pwa/.local-certs`, que `git check-ignore` confirma excluida de Git. La contraseña aleatoria del PFX se protege con DPAPI para la cuenta actual de Windows.
+El build detiene la compilación si falta esa variable o no usa HTTPS; en QA local, `scripts/Start-LocalPwa.ps1` calcula la IP y configura la URL del backend. `env.example` contiene solo un marcador público; no guardes credenciales allí.
 
-1. Conecta el PC y ambos teléfonos a la misma Wi-Fi. La sesión preparada actualmente usa `172.20.10.2`; verifica la IP y que coincida con el SAN/huella de la CA antes de cada sesión.
-2. La CA local de prueba ya está creada e instalada solo en el almacén `CurrentUser` de Windows. Expira el **12 de enero de 2027**. Su SHA-256 es `90970070D436EC6DEEB83C94CE86F5FF73A0E57354BB96345F7C6B270FC58F3F`. La clave privada RSA de la CA tiene política `None` (no exportable). No vuelvas a ejecutar el generador mientras existan estos artefactos.
-3. Desde Safari en iPhone o Chrome en Android, descarga únicamente el certificado público en `http://172.20.10.2:8765/cloro-pwa-root-30d.cer`. Comprueba la huella SHA-256 anterior si el dispositivo ofrece inspección de certificado. El servicio de descarga está ligado solo a `172.20.10.2` y sirve exclusivamente ese `.cer`; no contiene PFX ni archivos DPAPI.
-4. En iPhone, instala el perfil descargado desde **Ajustes > Perfil descargado > Instalar**. Luego ve a **Ajustes > General > Información > Ajustes de confianza de certificados** y activa la confianza completa para la CA local. Apple requiere habilitar manualmente esa confianza para perfiles instalados de forma manual ([instrucciones oficiales](https://support.apple.com/en-ie/102390)).
-5. En Android, abre **Ajustes > Seguridad y privacidad > Más ajustes de seguridad > Cifrado y credenciales > Instalar un certificado > Certificado de CA** (el nombre puede variar por fabricante), elige el `.cer` descargado y confirma el PIN. El APK de prueba debe ser debug; su configuración de red confía en CA de usuario. La release no contiene esa configuración.
-6. Para volver a iniciar API y PWA localmente, detén primero cualquier instancia activa. Desde la carpeta `pwa`, ejecuta `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Start-LocalApi.ps1`, que utiliza solo el contenedor QA `cloro-mariadb-eft-qa-20261213` en `127.0.0.1:3308`, crea un JWT secreto efímero y liga Spring únicamente a la IP Wi-Fi en HTTPS/8443. En otra ventana ejecuta `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Start-LocalPwa.ps1`, que liga Vite a la misma IP en HTTPS/4173. Ambos scripts recortan el salto de línea del DPAPI sin mostrar su contenido. El servicio PWA no usa `--host 0.0.0.0`.
-7. En Safari abre `https://172.20.10.2:4173`, inicia sesión y usa **Compartir > Añadir a pantalla de inicio**.
-8. Para que Android físico use el mismo backend, desde la raíz Android compila debug con:
+La rama de trabajo debe configurar el origen HTTPS permitido con `app.cors.allowed-origins` en el backend. No abras MariaDB al navegador.
 
-   ```powershell
-   .\gradlew.bat :app:assembleDebug -PAPI_BASE_URL=https://172.20.10.2:8443/
-   ```
+## Experiencia incluida
 
-   Instala `app/build/outputs/apk/debug/app-debug.apk` en el teléfono. Este parámetro solo se usa en esa tarea de debug; no lo guardes como propiedad global ni compiles release con él.
-9. En ambos dispositivos inicia sesión con el mismo usuario de prueba y abre el mismo punto autorizado. Crea una medición ficticia en PWA, actualiza el historial en Android y confirma el ID/hora/valor; después registra otra desde Android y actualiza la PWA. Prueba edición/eliminación solo si el rol tiene permiso. La sesión local actual ya respondió 200 en health/PWA y CORS; la sincronización física aún requiere que la ejecutes.
+- Identidad visual original para «Medición de cloro en línea», arte generado para este producto, icono adaptativo e interfaz adaptable con modo claro/oscuro persistente.
+- Acceso/registro/recuperación mediante la API existente; JWT en `sessionStorage`, eliminado al cerrar sesión o responder 401.
+- Panel derivado de las mediciones y límites reales de los puntos: conteos de hoy/7/30 días, promedio, extremos, desviación estándar poblacional, cumplimiento, comparación de estados y tendencia. Los filtros aplican por granja, punto y fecha. La marca de posible anomalía usa z-score y se activa solo desde ocho valores; es exploratoria, no un pronóstico.
+- Historial y exportación CSV con escaping de campos y protección ante fórmulas de hoja de cálculo.
+- CRUD autorizado por rol para las capacidades que expone la API, alertas/acciones correctivas, clima Open-Meteo, selector de cámara/galería, tema, caché de lectura y cola offline de nuevas mediciones en IndexedDB.
+- Service Worker y manifiesto PWA con iconos de inicio.
 
-La app queda accesible solo por la interfaz Wi-Fi mientras el PC esté encendido y ambos teléfonos estén en la misma Wi-Fi. Los listeners verificados son `172.20.10.2:8443`, `172.20.10.2:4173` y `172.20.10.2:8765`; ninguno escucha en `0.0.0.0`. No abras puertos en el router ni publiques el backend. Si cambia la IP DHCP, detén los servicios, retira los certificados y genera una nueva CA/certificado.
+La compilación registra el Service Worker en modo de actualización con aviso. La interfaz informa cuando hay una nueva versión y permite aplicarla; el flujo conserva IndexedDB y avisa si hay datos de formulario sin guardar. No es necesario reinstalar la PWA. La compilación de esta sesión verificó TypeScript, UTF-8 y Vite; no se realizó prueba física Safari/iPhone en esta sesión.
 
-Si Windows Firewall pregunta por Node o Python, permite solo redes privadas y confirma que el proceso escuche únicamente en la IPv4 Wi-Fi. No crees reglas públicas ni reenvíes estos puertos en el router.
+## Comprobación de autenticación en QA
 
-## Retirar certificados al cerrar las pruebas
+En la sesión local actual, el bundle configurado contiene el origen API HTTPS de QA. Salud de API y lista pública de granjas devolvieron 200; login con credenciales inválidas devolvió 401; preflight CORS permitió el origen exacto del cliente. El flujo QA automatizado registró una cuenta sintética, inició sesión, consultó puntos/mediciones/alertas/perfil, recuperó la contraseña con el código autenticado y volvió a iniciar sesión; los endpoints del dashboard respondieron 200. La cuenta sintética permanece en MariaDB QA. No se modificaron cuentas ni mediciones existentes.
 
-Cuando terminen las pruebas: (1) detén los procesos de API, PWA y descarga de CA con Ctrl+C en las sesiones que los iniciaron; (2) quita el perfil de CA en iPhone mediante **Ajustes > General > VPN y gestión de dispositivos**, y desactiva la confianza; (3) elimina la CA de usuario en Android desde **Cifrado y credenciales > Credenciales de usuario**; (4) desde `pwa`, revisa primero `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Remove-LocalHttpsCertificate.ps1 -WhatIf`; (5) después ejecútalo sin `-WhatIf` y confirma. El script retira solo certificados con las huellas del manifiesto de 30 días y sus cuatro archivos exactos. No uses `-RemoveLegacyArtifacts` salvo que decidas retirar también los tres archivos heredados antiguos. No borra contenedores, bases ni otros certificados.
+## Límites que no se deben presentar como implementados
 
-## Límites verificados
+El backend actual no expone carga protegida de fotos, coordenadas, QR, informes PDF, SSE/WebSocket, Web Push del servidor ni envío de email/WhatsApp. La foto solo se previsualiza localmente y los avisos web son locales. Sin conexión se puede encolar una medición nueva y leer el snapshot cacheado; no se ofrecen operaciones offline de edición/borrado. La instalación y notificaciones en iOS dependen de Safari, HTTPS y versión del sistema. La sincronización física simultánea debe validarse con dispositivos y API de QA.
 
-El build de producción compila. PWA/health HTTPS y CORS respondieron 200 en la IP LAN y los listeners quedaron ligados solo a Wi-Fi. En la rama `feat/omar-ios-pwa`, Omar Piña registró los commits `e1fe397` (PWA compatible con iPhone) y `4bbd38d` (HTTPS local). Omar comprobó en un iPhone físico el inicio de sesión y la visualización del panel. No se declaran verificadas la instalación desde pantalla de inicio, CRUD completo, sincronización con Android, modo offline, cámara/galería ni notificaciones en iOS; esas pruebas siguen pendientes. El endpoint no ofrece carga de fotos ni push remoto, así que esas capacidades quedan locales al navegador. La recuperación requiere un código válido emitido por el backend.
+No hay pruebas unitarias de componentes configuradas aún; `npm run build` valida TypeScript y el bundle, no sustituye pruebas de navegador ni de API.
+
+## HTTPS local
+
+Las pruebas LAN usan una CA de prueba de 30 días, instalada solo en CurrentUser de Windows, clave privada no exportable y artefactos bajo `pwa/.local-certs` excluidos de Git. La huella raíz registrada es `90970070D436EC6DEEB83C94CE86F5FF73A0E57354BB96345F7C6B270FC58F3F`; no regeneres la CA activa.
+
+1. PC e iPhone deben estar en la misma Wi-Fi. Confirma que la IPv4 del PC coincide con el SAN del certificado y con la configuración local actual antes de iniciar servicios.
+2. Desde esta carpeta abre dos terminales: inicia API QA con `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Start-LocalApi.ps1`; inicia PWA con `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Start-LocalPwa.ps1`. Estos scripts usan el contenedor QA preexistente y la IP local configurada; no publiques puertos ni abras el router.
+3. En iPhone Safari abre `https://<IPv4-del-PC>:4173`, inicia sesión y usa **Compartir > Añadir a pantalla de inicio**. Si Safari indica que la CA no es confiable, comprueba huella y perfil instalado; no omitas la validación del certificado.
+4. Para Android QA, compila debug con `-PAPI_BASE_URL=https://<IPv4-del-PC>:8443/`; la confianza de CA de usuario solo aplica a debug, no a release.
+5. Para validar sincronización, con datos ficticios registra en un dispositivo, actualiza el historial en el otro y compara hora/valor/ID; luego realiza el sentido inverso. El build por sí solo no demuestra esta prueba física.
+
+Al retirar la prueba, detén cada servidor con Ctrl+C; elimina el perfil de CA instalado en iPhone desde **Ajustes > General > VPN y gestión de dispositivos**, retira la credencial de usuario en Android y ejecuta primero `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Remove-LocalHttpsCertificate.ps1 -WhatIf`. Revisa el alcance y luego ejecuta el script sin `-WhatIf`. No borres certificados fuera de los artefactos enumerados por ese script.
