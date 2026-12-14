@@ -1,6 +1,14 @@
 # Evidencias para registrar manualmente en Trello
 
-No se detectó una integración ni acceso al tablero Trello durante esta revisión. Estas tarjetas corresponden a trabajo comprobable. Adjuntar enlaces a commits y capturas reales cuando el equipo los registre.
+## Estado actual del acceso
+
+El conector Trello no está instalado/conectado a esta sesión y el enlace del tablero no se pudo leer. No se editaron tarjetas, miembros, checklists ni listas. No crear duplicados ni mover tarjetas hasta poder inspeccionar las existentes. Para habilitar acceso, conecta Trello desde ChatGPT → Configuración → Apps/Plugins; autentícate directamente con Atlassian y revisa los permisos solicitados. No compartas contraseña ni token en el chat.
+
+La prueba instrumentada más reciente quedó incompleta por desaparición del AVD (`emulator-5554`): Gradle recibió 11 de 26 casos y reportó dispositivo no encontrado. Una ejecución histórica aprobada no debe sustituir el resultado más reciente en las tarjetas.
+
+Se prepararon siete documentos PDF/HTML en `DEFENSA_FINAL_OMAR/`; son material de estudio, no evidencia de defensa aprobada.
+
+Estas evidencias corresponden a trabajo comprobable. Adjuntar enlaces a commits y capturas reales cuando el tablero esté conectado.
 
 ## Para IE2.3.2 colaboración y arquitectura
 
