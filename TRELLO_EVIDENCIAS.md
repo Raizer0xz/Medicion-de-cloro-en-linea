@@ -4,6 +4,17 @@
 
 El conector Trello no está instalado/conectado a esta sesión y el enlace del tablero no se pudo leer. No se editaron tarjetas, miembros, checklists ni listas. No crear duplicados ni mover tarjetas hasta poder inspeccionar las existentes. Para habilitar acceso, conecta Trello desde ChatGPT → Configuración → Apps/Plugins; autentícate directamente con Atlassian y revisa los permisos solicitados. No compartas contraseña ni token en el chat.
 
+### Pasos para habilitarlo
+
+1. En ChatGPT web, abre tu avatar → **Configuración** → **Apps** o **Plugins** (el nombre depende de la interfaz disponible).
+2. Busca **Trello** en el directorio y selecciona **Instalar plugin** si aparece.
+3. En la ficha de Trello, pulsa **Conectar** o continúa el flujo de configuración.
+4. Inicia sesión directamente en Atlassian con la cuenta que puede editar el tablero `09squhn3`.
+5. Revisa las acciones/permisos que solicita el conector y autoriza la conexión de Trello. No pegues contraseña, token ni clave API en esta conversación.
+6. Vuelve a este chat y escribe **“Trello conectado; revisa el tablero”**. Si el workspace Duoc UC bloquea la app, solicita a su administrador que la habilite.
+
+La conexión permite revisar el tablero existente para evitar duplicados; cualquier tarjeta marcada como Hecho se contrastará con un commit o prueba real.
+
 La prueba instrumentada más reciente quedó incompleta por desaparición del AVD (`emulator-5554`): Gradle recibió 11 de 26 casos y reportó dispositivo no encontrado. Una ejecución histórica aprobada no debe sustituir el resultado más reciente en las tarjetas.
 
 Se prepararon siete documentos PDF/HTML en `DEFENSA_FINAL_OMAR/`; son material de estudio, no evidencia de defensa aprobada.
