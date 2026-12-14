@@ -11,6 +11,8 @@ Aplicación académica para el proyecto de medición de cloro en línea.
 - [Informe de los 13 indicadores](INFORME_RUBRICA.md)
 - [Siete guías de defensa](DEFENSA_FINAL_OMAR)
 - [Comparación de ramas y preparación de la integración](docs/integracion-eft.md)
+- [Preparación de alojamiento HTTPS](infra/eft)
+- [Actividades y evidencias para el tablero nuevo de Trello](docs/trello-nuevo-eft.md)
 
 Para la PWA, configura una API HTTPS alcanzable desde el dispositivo siguiendo
 su manual. Inicia sesión con una cuenta de evaluación, elige la granja y el

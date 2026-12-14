@@ -49,6 +49,20 @@ Las pruebas LAN usan una CA de prueba de 30 días, instalada solo en CurrentUser
 1. PC e iPhone deben estar en la misma Wi-Fi. Confirma que la IPv4 del PC coincide con el SAN del certificado y con la configuración local actual antes de iniciar servicios.
 2. Desde esta carpeta abre dos terminales: inicia API QA con `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Start-LocalApi.ps1`; inicia PWA con `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Start-LocalPwa.ps1`. Estos scripts usan el contenedor QA preexistente y la IP local configurada; no publiques puertos ni abras el router.
 3. En iPhone Safari abre `https://<IPv4-del-PC>:4173`, inicia sesión y usa **Compartir > Añadir a pantalla de inicio**. Si Safari indica que la CA no es confiable, comprueba huella y perfil instalado; no omitas la validación del certificado.
+
+Si cambia la dirección Wi‑Fi, emite un nuevo certificado para esa IPv4 con la CA
+vigente. Usa un directorio separado para cada red. Desde `pwa/`:
+
+```powershell
+$cert = Join-Path (Get-Location) '.local-certs/red-nueva'
+.\scripts\New-LocalHttpsCertificate.ps1 -ReuseAuthority -CertificateDirectory $cert
+.\scripts\Start-LocalApi.ps1 -CertificateDirectory $cert -NoDemoSeed
+# En otra terminal, con el mismo valor de $cert:
+.\scripts\Start-LocalPwa.ps1 -CertificateDirectory $cert -IsolatedOutput
+```
+
+La salida separada permite conservar cualquier preview de otra red. La opción
+`-NoDemoSeed` mantiene la base QA existente sin cargar datos iniciales.
 4. Para Android QA, compila debug con `-PAPI_BASE_URL=https://<IPv4-del-PC>:8443/`; la confianza de CA de usuario solo aplica a debug, no a release.
 5. Para validar sincronización, con datos ficticios registra en un dispositivo, actualiza el historial en el otro y compara hora/valor/ID; luego realiza el sentido inverso. El build por sí solo no demuestra esta prueba física.
 

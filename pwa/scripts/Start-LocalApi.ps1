@@ -1,11 +1,13 @@
 param(
     [string]$BackendPath = (Join-Path $PSScriptRoot '..\..\..\Desktop\Medicion\medicion-cloro-api'),
     [string]$DatabaseContainer = 'cloro-mariadb-eft-qa-20261213',
-    [int]$DatabasePort = 3308
+    [int]$DatabasePort = 3308,
+    [string]$CertificateDirectory = (Join-Path $PSScriptRoot '..\.local-certs'),
+    [switch]$NoDemoSeed
 )
 
 $ErrorActionPreference = 'Stop'
-$certificatePath = Join-Path $PSScriptRoot '..\.local-certs\cloro-pwa-server-30d.pfx'
+$certificatePath = Join-Path $CertificateDirectory 'cloro-pwa-server-30d.pfx'
 if (-not (Test-Path -LiteralPath $certificatePath)) {
     throw 'Falta el PFX local. Ejecuta primero New-LocalHttpsCertificate.ps1.'
 }
@@ -21,7 +23,7 @@ if ($LASTEXITCODE -ne 0 -or $running -ne 'true') { throw 'El contenedor MariaDB 
 $databasePassword = ($container.Config.Env | Where-Object { $_ -like 'MARIADB_ROOT_PASSWORD=*' }).Substring(22)
 if (-not $databasePassword) { throw 'El contenedor no tiene la contraseña aleatoria esperada.' }
 
-$protectedPasswordPath = Join-Path $PSScriptRoot '..\.local-certs\pfx-password-30d.dpapi'
+$protectedPasswordPath = Join-Path $CertificateDirectory 'pfx-password-30d.dpapi'
 if (-not (Test-Path -LiteralPath $protectedPasswordPath)) { throw 'Falta la contraseña PFX protegida localmente.' }
 $protectedPassphrase = (Get-Content -LiteralPath $protectedPasswordPath -Raw).Trim()
 $securePassphrase = ConvertTo-SecureString -String $protectedPassphrase
@@ -63,7 +65,7 @@ $env:SERVER_SSL_KEY_STORE = ([Uri]::new((Resolve-Path $certificatePath).Path)).A
 $env:SERVER_SSL_KEY_STORE_PASSWORD = $pfxPassphrase
 $env:SERVER_SSL_KEY_STORE_TYPE = 'PKCS12'
 $env:SPRING_JPA_HIBERNATE_DDL_AUTO = 'validate'
-$env:SPRING_PROFILES_ACTIVE = 'dev'
+$env:SPRING_PROFILES_ACTIVE = if ($NoDemoSeed) { 'default' } else { 'dev' }
 
 Write-Output "API de pruebas en https://${lanAddress}:8443, ligada a medicion_cloro_qa."
 Set-Location -LiteralPath $BackendPath

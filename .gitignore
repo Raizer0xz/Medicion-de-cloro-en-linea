@@ -22,6 +22,7 @@ local.properties
 .qa-android-home-lan/
 .qa-android-role-home/
 .qa-npm-cache/
+.qa-trello/
 .kotlin/
 
 # Generated delivery artifacts and local screenshots; keep out of source commits.
@@ -32,3 +33,6 @@ local.properties
 /pwa/captures/
 /DEFENSA_FINAL_OMAR/captura-android-tablet.png
 /.idea/appInsightsSettings.xml
+/infra/eft/.env
+/infra/eft/runtime/
+/DEFENSA_FINAL_OMAR/.chrome-pdf-temp/

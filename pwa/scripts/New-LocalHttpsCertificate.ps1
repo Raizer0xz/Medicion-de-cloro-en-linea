@@ -1,6 +1,10 @@
+param(
+    [string]$CertificateDirectory = (Join-Path $PSScriptRoot '..\.local-certs'),
+    [switch]$ReuseAuthority
+)
+
 $ErrorActionPreference = 'Stop'
 
-$certificateDirectory = Join-Path $PSScriptRoot '..\.local-certs'
 New-Item -ItemType Directory -Force -Path $certificateDirectory | Out-Null
 $rootPath = Join-Path $certificateDirectory 'cloro-pwa-root-30d.cer'
 $pfxPath = Join-Path $certificateDirectory 'cloro-pwa-server-30d.pfx'
@@ -11,7 +15,7 @@ foreach ($managedFile in @($rootPath, $pfxPath, $passwordPath, $manifestPath)) {
         throw 'Ya existen artefactos HTTPS locales de 30 días; revísalos o retíralos antes de regenerar.'
     }
 }
-if (Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq 'CN=Medicion Cloro PWA QA CA' }) {
+if (-not $ReuseAuthority -and (Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq 'CN=Medicion Cloro PWA QA CA' })) {
     throw 'Ya existe una CA PWA de QA en el almacén My; no se creará otra automáticamente.'
 }
 
@@ -41,17 +45,33 @@ if (-not $activeAddress) {
 }
 
 $expires = (Get-Date).AddDays(30)
-$root = New-SelfSignedCertificate `
-    -Subject 'CN=Medicion Cloro PWA QA CA' `
-    -Type Custom `
-    -KeyAlgorithm RSA `
-    -KeyLength 3072 `
-    -HashAlgorithm SHA256 `
-    -KeyUsage CertSign, CRLSign, DigitalSignature `
-    -KeyExportPolicy NonExportable `
-    -NotAfter $expires `
-    -TextExtension @('2.5.29.19={critical}{text}ca=1') `
-    -CertStoreLocation 'Cert:\CurrentUser\My'
+if ($ReuseAuthority) {
+    $originalManifest = Join-Path $PSScriptRoot '..\.local-certs\certificates-30d.json'
+    $original = Get-Content -LiteralPath $originalManifest -Raw | ConvertFrom-Json
+    if ($original.rootThumbprint -notmatch '^[a-fA-F0-9]{40}$') {
+        throw 'La huella de la CA original no es válida.'
+    }
+    $root = Get-Item -LiteralPath "Cert:\CurrentUser\My\$($original.rootThumbprint)"
+    if (-not $root.HasPrivateKey -or $root.NotAfter -le (Get-Date) -or
+        -not (Test-Path -LiteralPath "Cert:\CurrentUser\Root\$($root.Thumbprint)")) {
+        throw 'La CA original debe estar vigente, ser de este usuario y conservar su confianza local.'
+    }
+    if ($root.NotAfter -lt $expires) {
+        $expires = $root.NotAfter
+    }
+} else {
+    $root = New-SelfSignedCertificate `
+        -Subject 'CN=Medicion Cloro PWA QA CA' `
+        -Type Custom `
+        -KeyAlgorithm RSA `
+        -KeyLength 3072 `
+        -HashAlgorithm SHA256 `
+        -KeyUsage CertSign, CRLSign, DigitalSignature `
+        -KeyExportPolicy NonExportable `
+        -NotAfter $expires `
+        -TextExtension @('2.5.29.19={critical}{text}ca=1') `
+        -CertStoreLocation 'Cert:\CurrentUser\My'
+}
 
 $server = New-SelfSignedCertificate `
     -Subject "CN=$activeAddress" `
@@ -75,9 +95,11 @@ $protectedPassword = ConvertFrom-SecureString -SecureString $password
 $protectedPassword | Set-Content -LiteralPath $passwordPath -Encoding ASCII
 Export-PfxCertificate -Cert $server -FilePath $pfxPath -Password $password | Out-Null
 Export-Certificate -Cert $root -FilePath $rootPath | Out-Null
-& certutil.exe -user -addstore -f Root $rootPath | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    throw 'No se pudo instalar el certificado público de la CA en CurrentUser\Root.'
+if (-not $ReuseAuthority) {
+    & certutil.exe -user -addstore -f Root $rootPath | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw 'No se pudo instalar el certificado público de la CA en CurrentUser\Root.'
+    }
 }
 $installedRoot = Get-ChildItem Cert:\CurrentUser\Root | Where-Object Thumbprint -eq $root.Thumbprint
 if (-not $installedRoot) {
@@ -101,6 +123,6 @@ Write-Output "Network adapter: $($activeAddressEntry.InterfaceAlias)"
 Write-Output "PFX local privado: $pfxPath"
 Write-Output "Certificado raíz público para instalar manualmente en iPhone: $rootPath"
 Write-Output "Raíz SHA-256: $((Get-FileHash -LiteralPath $rootPath -Algorithm SHA256).Hash)"
-Write-Output "Vigencia de CA y certificado servidor: 30 días; clave privada de CA no exportable."
+Write-Output "Vigencia del certificado servidor: $($expires.ToString('yyyy-MM-dd')); clave privada de CA no exportable."
 Write-Output 'La contraseña aleatoria del PFX queda protegida por DPAPI para este usuario de Windows.'
 Write-Output 'No copies la carpeta .local-certs al repositorio ni a los ZIP.'

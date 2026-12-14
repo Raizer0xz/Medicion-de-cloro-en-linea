@@ -1,5 +1,10 @@
+param(
+    [string]$CertificateDirectory = (Join-Path $PSScriptRoot '..\.local-certs'),
+    [switch]$IsolatedOutput
+)
+
 $ErrorActionPreference = 'Stop'
-$certificatePath = Join-Path $PSScriptRoot '..\.local-certs\cloro-pwa-server-30d.pfx'
+$certificatePath = Join-Path $CertificateDirectory 'cloro-pwa-server-30d.pfx'
 if (-not (Test-Path -LiteralPath $certificatePath)) {
     throw 'Falta el PFX local. Ejecuta primero New-LocalHttpsCertificate.ps1.'
 }
@@ -25,7 +30,7 @@ function Get-ActiveLanIPv4 {
 $lanAddress = (Get-ActiveLanIPv4).IPAddress
 if (-not $lanAddress) { throw 'No se encontró una IPv4 LAN activa.' }
 
-$protectedPasswordPath = Join-Path $PSScriptRoot '..\.local-certs\pfx-password-30d.dpapi'
+$protectedPasswordPath = Join-Path $CertificateDirectory 'pfx-password-30d.dpapi'
 if (-not (Test-Path -LiteralPath $protectedPasswordPath)) { throw 'Falta la contraseña PFX protegida localmente.' }
 $protectedPassphrase = (Get-Content -LiteralPath $protectedPasswordPath -Raw).Trim()
 $securePassphrase = ConvertTo-SecureString -String $protectedPassphrase
@@ -36,6 +41,13 @@ $env:PWA_LAN_HOST = $lanAddress
 
 Write-Output "PWA local en https://${lanAddress}:4173. No se publica fuera de la red local."
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '..')
-npm.cmd run build
+$buildArguments = @()
+$previewArguments = @()
+if ($IsolatedOutput) {
+    $outputDirectory = Join-Path (Resolve-Path -LiteralPath $CertificateDirectory).Path 'pwa-dist'
+    $buildArguments = @('--', '--outDir', $outputDirectory, '--no-emptyOutDir')
+    $previewArguments = @('--', '--outDir', $outputDirectory, '--bypass-lock')
+}
+npm.cmd run build @buildArguments
 if ($LASTEXITCODE -ne 0) { throw 'La compilación PWA falló.' }
-npm.cmd run preview
+npm.cmd run preview @previewArguments

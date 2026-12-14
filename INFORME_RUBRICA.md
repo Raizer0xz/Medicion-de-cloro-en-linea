@@ -8,7 +8,7 @@ Estado actualizado al 13-12-2026. La pauta informada por el equipo suma 100 punt
 |---|---:|---|
 | IE1.3.1 | 4 | Parcial. Android valida formularios y API maneja errores. Se requiere demostrar casos inválidos en vivo. |
 | IE2.3.1 | 5 | Parcial. Room, migraciones y pruebas instrumentadas existen. Se requiere demostrar persistencia offline ante evaluador. |
-| IE2.3.2 | 5 | Parcial. Ramas/commits existentes de Bastián y ramas locales de Omar. Trello no se ha inspeccionado. |
+| IE2.3.2 | 5 | Parcial. Git conserva aportes de ambos integrantes y las ramas de Omar se comprobaron en GitHub. El tablero nuevo requiere conexión. |
 | IE2.4.1 | 5 | Parcial. Cámara/galería, permisos y notificaciones Android están implementados. Pruebas físicas pendientes. PWA tiene input local de cámara/galería y avisos locales, aún sin iPhone. |
 | IE2.4.2 | 5 | Parcial. Debe hacerse la modificación de recurso nativo en vivo. |
 | IE3.1.1 | 5 | Parcial. Compose, navegación adaptable y formularios presentes. Requiere demostración individual. |
@@ -16,9 +16,9 @@ Estado actualizado al 13-12-2026. La pauta informada por el equipo suma 100 punt
 | IE3.1.3 | 12 | Pendiente de defensa. PWA incluye formularios funcionales existentes, pero el indicador requiere crear un nuevo formulario ante evaluador. |
 | IE3.1.4 | 20 | Parcial. CRUD y APIs disponibles; migración validada en MariaDB desechable. Requiere modificación cruzada en vivo y prueba multi-dispositivo. |
 | IE3.2.1 | 5 | Parcial. Pruebas unitarias Android/backend ejecutadas. Preparar explicación de fixtures, aserciones y cobertura. |
-| IE3.2.2 | 15 | Parcial. `:app:check`, 25 instrumentadas y `mvnw verify` aprobados. Debe explicarse y repetirse ante evaluador. |
-| IE3.3.1 | 5 | Pendiente. Existe un APK histórico firmado, pero el release actualizado sigue unsigned. Falta keystore autorizado. |
-| IE3.3.2 | 7 | Parcial. Hay historial de Bastián y aportes locales reales de Omar sin commits. Falta revisión/autorización de commits y evidencia Trello. |
+| IE3.2.2 | 15 | Parcial. Aprobaron 21 unitarias Android y 22 pruebas del backend en la verificación registrada. La última corrida instrumentada quedó bloqueada por el emulador. Se requiere demostrar la prueba ante el evaluador. |
+| IE3.3.1 | 5 | Parcial. El APK firmado USB verifica con firma v2 y SHA-256. Queda el APK firmado con la dirección HTTPS definitiva y la explicación en defensa. |
+| IE3.3.2 | 7 | Parcial. Se verificaron commits de Omar y se levantó el historial de aportes de ambos. Falta incorporar las evidencias al tablero nuevo. |
 
 ## Resultados comprobados
 

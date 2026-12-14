@@ -9,11 +9,13 @@ Los resultados se obtuvieron de los reportes generados por Gradle y Maven el 12 
 | API REST, `feat/omar-correcciones-eft` | 22 pruebas aprobadas en H2, incluidas las de integración de roles, granjas y empresas. | 91,78 % (726/791). Umbral configurado de 80 % aprobado. |
 | PWA | `npm run build` aprobó la comprobación UTF-8, TypeScript y Vite. | La PWA carece de una suite automatizada de cobertura. |
 
-La ejecución instrumentada más reciente de la rama Android de Omar se interrumpió al perder la conexión ADB con el emulador. Una ejecución anterior registró 25 casos aprobados. La copia USB conserva una ejecución instrumentada histórica de 5 casos. El repositorio conserva las suites para repetirlas con un dispositivo conectado.
+La suite instrumentada de la rama de Omar compiló. El emulador conectado agotó el tiempo al consultar su nivel de API y la segunda instancia de QA, en modo de solo lectura, no terminó de arrancar. Una ejecución anterior registró 25 casos aprobados. La copia USB conserva una ejecución instrumentada histórica de 5 casos. El repositorio conserva las suites para repetirlas en un dispositivo operativo.
 
 La prueba previa en iPhone físico cubrió el inicio de sesión y la visualización del panel. La validación física de la versión actual y la sincronización simultánea siguen pendientes. Las migraciones nuevas requieren comprobación independiente en MariaDB QA. Los 13 indicadores se detallan en el [informe de rúbrica](../INFORME_RUBRICA.md).
 
 Informes JaCoCo consultables: [dominio Android](cobertura/android-dominio.xml), [unitarias Android](cobertura/android-unitarias.xml), [unitarias Android USB](cobertura/android-usb-unitarias.xml) y [backend](cobertura/backend.xml). Se retiraron los identificadores de las sesiones de ejecución.
+
+El 14 de diciembre, tras cambiar de Wi‑Fi, la API, la PWA, el manifiesto y el service worker respondieron HTTP 200 desde el computador anfitrión. La API informó `UP` y aceptó el preflight CORS del origen PWA. Se verificó TLS con la CA de QA. Android compiló el APK Debug para la nueva URL LAN y `apksigner` confirmó firma de depuración v2. La configuración de Compose se validó sin aprovisionar servicios externos. La prueba en dispositivos físicos quedó pendiente.
 
 ## Reproducir
 
