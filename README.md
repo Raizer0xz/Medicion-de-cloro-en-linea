@@ -2,6 +2,22 @@
 
 Aplicación académica para el proyecto de medición de cloro en línea.
 
+## Entrega EFT DSY1105
+
+- [Android y PWA para iPhone y tablet](pwa/README.md)
+- [Código y manual técnico de la API REST](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/feat/omar-correcciones-eft)
+- [APK firmado de evaluación por USB e instrucciones](entrega/README.md)
+- [Resultados de pruebas y cobertura](docs/resultados-eft.md)
+- [Informe de los 13 indicadores](INFORME_RUBRICA.md)
+- [Siete guías de defensa](DEFENSA_FINAL_OMAR)
+- [Comparación de ramas y preparación de la integración](docs/integracion-eft.md)
+
+Para la PWA, configura una API HTTPS alcanzable desde el dispositivo siguiendo
+su manual. Inicia sesión con una cuenta de evaluación, elige la granja y el
+punto, registra una medición válida y confirma que aparece en **Historial**.
+El calendario permite filtrar por fechas de medición. La agenda de tareas
+asignadas no forma parte de la entrega actual.
+
 ## Flujo actual
 
 1. Crea una cuenta con datos ficticios desde la pantalla de inicio de sesión.

@@ -1,5 +1,7 @@
 # Evaluación EFT DSY1105
 
+La [verificación de entrega](docs/resultados-eft.md) mantiene los resultados por variante y fecha. El [APK de evaluación USB](entrega/README.md) cuenta con firma v2 verificada. Las guías de defensa incluyen una [simulación con los 13 indicadores](DEFENSA_FINAL_OMAR/07_Simulacion_Defensa_13_IE.pdf).
+
 Estado actualizado al 13-12-2026. La pauta informada por el equipo suma 100 puntos. El puntaje del examen depende de la demostración individual y no se predice como nota final.
 
 | Indicador | Puntos | Estado con evidencia actual |
