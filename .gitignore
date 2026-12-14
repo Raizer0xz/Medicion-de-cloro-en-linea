@@ -17,6 +17,18 @@ local.properties
 # Local QA logs, tool caches and device keys must stay out of Git.
 .qa-backend/
 .qa-gradle-home/
+.qa-gradle-role/
 .qa-android-home/
 .qa-android-home-lan/
+.qa-android-role-home/
 .qa-npm-cache/
+.kotlin/
+
+# Generated delivery artifacts and local screenshots; keep out of source commits.
+/app/release/
+/MedicionCloro-Android.zip
+/MedicionCloro-Backend.zip
+/MedicionCloro-PWA.zip
+/pwa/captures/
+/DEFENSA_FINAL_OMAR/captura-android-tablet.png
+/.idea/appInsightsSettings.xml
