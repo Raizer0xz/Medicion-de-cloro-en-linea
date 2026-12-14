@@ -1,5 +1,24 @@
 # Aportes de Omar Piña
 
+## Resumen para la revisión de entrega
+
+| Etapa o área | Aporte con evidencia de Omar |
+| --- | --- |
+| Estructura inicial | [Organización del proyecto Android](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/42d7511). |
+| Evaluaciones parciales | [Retroalimentación](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/cb35f3e), [navegación y sesión](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/4515972), [cámara y galería](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/6a431db) y [gestión de puntos con Room](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/1f1e4ee). |
+| Android EFT | [Interfaz, permisos y pruebas](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/aa8cabc). La variante USB tiene [documentación del APK y un parche de historial y validación](entrega/README.md). |
+| PWA | [Cliente web inicial para iPhone](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/e1fe397) y [panel adaptable, filtros y gestión por granja](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/f6fddb9). |
+| Backend y MariaDB | [Control de acceso y mediciones de terreno](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/commit/657504f), [pruebas de permisos y solicitudes](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/commit/88baed7) y [migración de granjas con nombres largos](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/commit/5c3e2ef). |
+| Entrega transversal | [APK, cobertura y siete PDF](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/f254576), [HTTPS y Wi-Fi local](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/6a95bcf) y [verificación de compilación y migraciones](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/600392a). |
+
+Las ramas de entrega son
+[`entrega/omar-eft-2026-12-14` de Android y PWA](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/tree/entrega/omar-eft-2026-12-14)
+y [`entrega/omar-eft-2026-12-14` de backend](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/entrega/omar-eft-2026-12-14).
+El [listado para Trello](docs/trello-nuevo-eft.md) conserva también las
+contribuciones acreditadas de Bastián y las actividades colaborativas.
+
+## Historial de trabajo
+
 Autor de los commits PWA: Omar Piña <oma.pina@duocuc.cl>. Rama: `feat/omar-ios-pwa`. La identidad global no se modificó y el historial/aportes originales de Bastián se conservaron.
 
 ## Backend, rama `feat/omar-correcciones-eft`

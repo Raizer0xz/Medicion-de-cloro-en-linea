@@ -13,3 +13,21 @@ Get-FileHash .\entrega\MedicionCloro-USB.apk -Algorithm SHA256
 ```
 
 El acceso desde redes móviles requiere un APK configurado para la URL pública HTTPS del backend de evaluación y una PWA publicada. Esta versión USB se usa para la demostración local.
+
+## Código de la variante USB
+
+El [parche de Omar Piña](fuentes-usb-53dd524.patch) contiene el cambio
+`53dd524`, que conserva el historial en Room y valida la gestión de puntos.
+Parte de `dc3d54c0489579ec26d3e61c5c1fbf9d0e6b6a5e`, la versión USB
+publicada. El APK y el archivo SHA-256 coinciden con el contenido del commit
+local USB `5a28d2c`.
+
+Para revisar el cambio con su autor original desde la raíz Android, usa una
+copia de trabajo separada:
+
+```powershell
+$parche = (Resolve-Path .\entrega\fuentes-usb-53dd524.patch).Path
+git fetch origin feat/cobertura-eft
+git worktree add --detach ..\cloro-usb-revision dc3d54c0489579ec26d3e61c5c1fbf9d0e6b6a5e
+git -C ..\cloro-usb-revision am $parche
+```

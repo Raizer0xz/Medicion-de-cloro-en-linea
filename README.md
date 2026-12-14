@@ -5,11 +5,12 @@ Aplicación académica para el proyecto de medición de cloro en línea.
 ## Entrega EFT DSY1105
 
 - [Android y PWA para iPhone y tablet](pwa/README.md)
-- [Código y manual técnico de la API REST](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/feat/omar-correcciones-eft)
+- [Rama de entrega y manual técnico de la API REST](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/entrega/omar-eft-2026-12-14)
 - [APK firmado de evaluación por USB e instrucciones](entrega/README.md)
 - [Resultados de pruebas y cobertura](docs/resultados-eft.md)
 - [Informe de los 13 indicadores](INFORME_RUBRICA.md)
 - [Siete guías de defensa](DEFENSA_FINAL_OMAR)
+- [Aportes de Omar y enlaces a los commits](CONTRIBUCIONES_OMAR.md)
 - [Comparación de ramas y preparación de la integración](docs/integracion-eft.md)
 - [Preparación de alojamiento HTTPS](infra/eft)
 - [Actividades y evidencias para el tablero nuevo de Trello](docs/trello-nuevo-eft.md)

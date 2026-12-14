@@ -1,5 +1,19 @@
 # Resultados de verificación del EFT
 
+## Validación previa a la publicación de las ramas de entrega
+
+El 14 de diciembre de 2026 se comprobaron las revisiones base
+`600392a` de Android/PWA, `5c3e2ef` del backend y `53dd524` del código USB.
+Compilaron Android Debug, Release y el APK de instrumentación. Pasaron Lint,
+las unitarias Android, el control de cobertura de dominio, la compilación
+TypeScript/Vite de la PWA y `mvnw.cmd -B -o verify` del backend. La copia USB
+pasó `assembleDebug` y su control de cobertura lógica de 86,17 %. El APK USB
+se verificó con `apksigner` y su SHA-256 coincide con el archivo entregado.
+Se comprobó también que el parche USB se aplica a su commit base.
+
+Las pruebas instrumentadas requieren un Android operativo. La nueva entrega
+documenta su compilación y los resultados locales anteriores de ADB.
+
 Los resultados se obtuvieron de los reportes generados por Gradle y Maven el 12 y 14 de diciembre de 2026. Cada variante de Android tiene su propia suite y alcance de cobertura.
 
 | Componente | Resultado | Cobertura JaCoCo de líneas |
