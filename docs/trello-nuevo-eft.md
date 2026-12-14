@@ -29,4 +29,22 @@ Preparación para un tablero nuevo en el espacio de Omar. Las etapas agrupan los
 | Comprobar sincronización entre Android, iPhone y tablet | Omar, con revisión del equipo | Crear mediciones identificables en la base de evaluación y verificar lectura cruzada por 4G, 5G y Wi‑Fi con los equipos locales apagados. |
 | Revisar en conjunto cambios de Android y preparar defensa | Omar y Bastián | Revisar las diferencias de contrato y almacenamiento mediante enlaces de solo lectura. Cada integrante ensaya su propio cambio en vivo y ejecuta una prueba real. |
 
-El tablero nuevo requiere la conexión de Trello al espacio autorizado de Omar. Primero se verifica la cuenta que corresponde a Bastián y luego se le incorpora al tablero nuevo. Las tareas abiertas se mantienen separadas de las actividades con evidencia histórica.
+## Rúbrica para las tarjetas de defensa
+
+| Tarjeta de seguimiento | Indicadores | Evidencia o demostración |
+| --- | --- | --- |
+| Validaciones, persistencia y arquitectura | IE1.3.1, IE2.3.1, IE2.3.2 | Mostrar un error controlado, guardar y recuperar un registro con Room y explicar el recorrido entre ViewModel, repositorio y DAO. |
+| Recurso nativo y navegación Android | IE2.4.1, IE2.4.2, IE3.1.1 | Demostrar cámara o galería, ajustar en vivo su presentación o carga y recorrer los formularios. |
+| API REST, nuevo formulario y cambio completo | IE3.1.2, IE3.1.3, IE3.1.4 | Trazar una solicitud hasta el controlador y la base, crear un formulario en vivo y verificar un cambio en Android, API y MariaDB. |
+| Pruebas y firma | IE3.2.1, IE3.2.2, IE3.3.1 | Explicar una prueba, ejecutarla con datos ficticios y comprobar la firma y el SHA-256 del APK. |
+| Participación del equipo | IE3.3.2 | Vincular contribuciones individuales y colaborativas con los commits y las tarjetas correspondientes. |
+
+Usar el [informe de rúbrica](../INFORME_RUBRICA.md) para el estado de cada
+indicador y los [ejercicios en vivo](../EJERCICIOS_EN_VIVO.md) para el ensayo.
+Antes de crear una tarjeta, comparar el título, la evaluación y los enlaces de
+evidencia con las tarjetas existentes en el tablero nuevo.
+
+El tablero nuevo requiere una sesión con acciones de Trello y acceso al espacio
+autorizado de Omar. Usar las cuentas administradoras de Omar y Bastián que ya
+figuran en el tablero y asignar tarjetas según las evidencias. Las tareas abiertas
+se mantienen separadas de las actividades con evidencia histórica.
