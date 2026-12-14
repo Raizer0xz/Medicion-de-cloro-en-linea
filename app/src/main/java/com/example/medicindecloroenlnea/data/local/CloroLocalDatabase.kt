@@ -975,7 +975,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
     }
 
     private fun sembrarDatos(db: SQLiteDatabase) {
-        listOf("Granja Los Aromos", "Granja El Roble", "Granja Santa Rosa").forEachIndexed { index, name ->
+        listOf("Granja de demostración 1", "Granja de demostración 2", "Granja de demostración 3").forEachIndexed { index, name ->
             db.insertOrThrow(
                 "granjas",
                 null,

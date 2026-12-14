@@ -48,8 +48,10 @@ fun RegistroScreen(
     onIniciarSesion: () -> Unit
 ) {
     val usuario by usuarioViewModel.uiState.collectAsState()
+    val granjasDisponibles by usuarioViewModel.granjasDisponibles.collectAsState(initial = emptyList())
     val errores by usuarioViewModel.errores.collectAsState()
     var errorRegistro by remember { mutableStateOf<String?>(null) }
+    var modoDemostracion by remember { mutableStateOf(false) }
 
     Scaffold { innerPadding ->
         Column(
@@ -125,26 +127,32 @@ fun RegistroScreen(
                                 RolUsuario.SUPERVISOR -> "Supervisor"
                                 RolUsuario.JEFATURA -> "Jefatura"
                                 RolUsuario.AUDITOR -> "Auditor (solo lectura)"
+                                RolUsuario.ADMINISTRADOR -> "Administrador"
+                                RolUsuario.ADMINISTRADOR_PLATAFORMA -> "Administrador principal"
                             }
                         )
                     }
                 }
             Text("Granjas asignadas", style = MaterialTheme.typography.titleMedium)
-            listOf(
-                1 to "Granja Los Aromos",
-                2 to "Granja El Roble",
-                3 to "Granja Santa Rosa"
-            ).forEach { (id, name) ->
+            granjasDisponibles.forEach { granja ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
-                        checked = id in usuario.granjasIds,
-                        onCheckedChange = { usuarioViewModel.alternarGranja(id) }
+                        checked = granja.id in usuario.granjasIds,
+                        onCheckedChange = { usuarioViewModel.alternarGranja(granja.id) }
                     )
-                    Text(name)
+                    Text(granja.nombre)
                 }
             }
             errores.granjas?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = modoDemostracion,
+                    onCheckedChange = { modoDemostracion = it }
+                )
+                Text("Crear cuenta de demostraci\u00f3n solo en este dispositivo")
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,7 +182,7 @@ fun RegistroScreen(
             Button(
                 onClick = {
                     if (usuarioViewModel.validarFormulario()) {
-                        usuarioViewModel.registrarUsuario { registrado, error ->
+                        usuarioViewModel.registrarUsuario(modoDemostracion) { registrado, error ->
                             if (registrado) {
                                 errorRegistro = null
                                 onRegistroExitoso()

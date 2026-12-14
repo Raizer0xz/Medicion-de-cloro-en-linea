@@ -20,7 +20,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.example.medicindecloroenlnea.R
 
-object NotificacionesCloro {
+object
+NotificacionesCloro {
     private const val CHANNEL_ID = "alertas_cloro"
 
     fun notificar(context: Context, id: Int, detalle: String) {
@@ -33,8 +34,7 @@ object NotificacionesCloro {
         ) return
 
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
+        manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
                     "Alertas de cloro",
@@ -43,7 +43,6 @@ object NotificacionesCloro {
                     description = "Avisos cuando una medición de cloro sale del rango normal."
                 }
             )
-        }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)

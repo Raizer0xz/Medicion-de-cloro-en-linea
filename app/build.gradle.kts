@@ -56,6 +56,8 @@ android {
     }
     buildTypes {
         debug {
+            // QA se instala en paralelo y no desinstala la app que ya tenga datos en el emulador.
+            applicationIdSuffix = ".qa"
             buildConfigField("String", "API_BASE_URL", "\"$debugApiUrl\"")
             val demoMediciones = providers.gradleProperty("DEMO_MEDICIONES").getOrElse("false")
             buildConfigField("boolean", "DEMO_MEDICIONES", demoMediciones.toBoolean().toString())

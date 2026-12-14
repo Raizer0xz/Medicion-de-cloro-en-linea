@@ -2,15 +2,28 @@ package com.example.medicindecloroenlnea.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -22,6 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,6 +58,7 @@ fun InicioSesionScreen(
     var errorClave by rememberSaveable { mutableStateOf<String?>(null) }
     var errorOperacion by rememberSaveable { mutableStateOf<String?>(null) }
     var iniciandoSesion by remember { mutableStateOf(false) }
+    var modoDemostracion by rememberSaveable { mutableStateOf(false) }
 
     Scaffold { innerPadding ->
         Column(
@@ -50,13 +66,42 @@ fun InicioSesionScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .imePadding()
-                .padding(24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = "Medición de cloro en línea",
-                style = MaterialTheme.typography.headlineMedium
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .clip(RoundedCornerShape(28.dp))
+            ) {
+                Image(
+                    painter = painterResource(com.example.medicindecloroenlnea.R.drawable.aqua_farm_monitoring),
+                    contentDescription = "Técnico midiendo la calidad del agua en una granja",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xE60B2942), Color(0x120B2942))
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .align(androidx.compose.ui.Alignment.BottomStart)
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("AQUA · CONTROL DE CALIDAD", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    Text("Medición de cloro\nen línea", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                    Text("Datos claros para cada punto de agua.", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                }
+            }
             Text(
                 text = "Inicia sesión con tu cuenta de medición de cloro.",
                 style = MaterialTheme.typography.bodyMedium
@@ -94,6 +139,13 @@ fun InicioSesionScreen(
                     imeAction = ImeAction.Done
                 )
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = modoDemostracion,
+                    onCheckedChange = { modoDemostracion = it }
+                )
+                Text("Usar modo de demostración local (sin servidor)")
+            }
             Button(
                 onClick = {
                     val correoValido = ValidacionFormulario.validarCorreo(correo)
@@ -110,7 +162,7 @@ fun InicioSesionScreen(
                     }
                     if (correoValido && claveValida && !iniciandoSesion) {
                         iniciandoSesion = true
-                        usuarioViewModel.iniciarSesion(correo, clave) { autenticado, error ->
+                        usuarioViewModel.iniciarSesion(correo, clave, modoDemostracion) { autenticado, error ->
                             iniciandoSesion = false
                             if (autenticado) {
                                 errorCorreo = null

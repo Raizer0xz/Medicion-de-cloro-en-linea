@@ -5,16 +5,18 @@ import java.math.RoundingMode
 
 enum class EstadoCloro { NORMAL, ADVERTENCIA, CRITICO }
 enum class DireccionDesviacion { INSUFICIENTE, EXCESIVO }
-enum class RolUsuario { OPERARIO, SUPERVISOR, JEFATURA, AUDITOR }
+enum class RolUsuario { OPERARIO, SUPERVISOR, JEFATURA, AUDITOR, ADMINISTRADOR, ADMINISTRADOR_PLATAFORMA }
 
 fun RolUsuario.puedeRegistrarMediciones(): Boolean = this != RolUsuario.AUDITOR
 
 fun RolUsuario.puedeGestionarAccionesCorrectivas(): Boolean =
-    this == RolUsuario.SUPERVISOR || this == RolUsuario.JEFATURA
+    this == RolUsuario.SUPERVISOR || this == RolUsuario.JEFATURA || this == RolUsuario.ADMINISTRADOR || this == RolUsuario.ADMINISTRADOR_PLATAFORMA
 
 fun RolUsuario.puedeCerrarAlertas(): Boolean = puedeGestionarAccionesCorrectivas()
 
-fun RolUsuario.puedeAdministrarPuntos(): Boolean = this == RolUsuario.JEFATURA
+fun RolUsuario.puedeAdministrarPuntos(): Boolean = this == RolUsuario.JEFATURA || this == RolUsuario.ADMINISTRADOR || this == RolUsuario.ADMINISTRADOR_PLATAFORMA
+
+fun RolUsuario.esAdministrador(): Boolean = this == RolUsuario.JEFATURA || this == RolUsuario.ADMINISTRADOR || this == RolUsuario.ADMINISTRADOR_PLATAFORMA
 
 data class RangoCloro(
     val criticoBajo: Double = 2.0,

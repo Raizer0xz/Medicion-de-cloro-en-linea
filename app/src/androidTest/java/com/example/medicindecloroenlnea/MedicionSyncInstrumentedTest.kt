@@ -14,6 +14,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -121,32 +122,54 @@ class MedicionSyncInstrumentedTest {
     }
 
     @Test
-    fun conflictoDeRegistroTrasCredencialesRechazadasNoVuelveAIntentarLogin() {
+    fun iniciaSesionConAdministradorYConservaSusGranjasAutorizadas() {
+        server.enqueue(MockResponse().setBody(
+            """{"token":"admin-token","tipo":"Bearer","usuario":{"id":102,"nombre":"Admin QA",
+                "correo":"admin@test.local","direccion":"QA","rol":"ADMINISTRADOR","granjasIds":[1,2]}}"""
+        ))
+        server.enqueue(MockResponse().setBody(
+            """[{"id":1,"nombre":"Granja Los Aromos"},{"id":2,"nombre":"Granja El Roble"}]"""
+        ))
+        val cliente = CloroApiClient(context, server.url("/").toString())
+        val repository = LocalCloroRepository(context, database, cliente, syncStore)
+
+        val perfil = requireNotNull(repository.autenticar("admin@test.local", "clave-segura"))
+
+        assertEquals(RolUsuario.ADMINISTRADOR, perfil.rol)
+        assertEquals(listOf(1, 2), perfil.granjasIds)
+        assertEquals(perfil.id, cliente.tokenStore.sesion?.usuarioId)
+    }
+
+    @Test
+    fun credencialesRechazadasNoIntentanRegistrarLaCuentaLocal() {
         val perfil = requireNotNull(database.registrarUsuario(
             "Operario", "pendiente@test.local", "Granja", "clave-segura", RolUsuario.OPERARIO, listOf(1)
         ))
         server.enqueue(MockResponse().setResponseCode(401))
-        server.enqueue(MockResponse().setBody("""[{"id":1,"nombre":"Granja Los Aromos"}]"""))
-        server.enqueue(MockResponse().setResponseCode(409))
         val cliente = CloroApiClient(context, server.url("/").toString())
         val repository = LocalCloroRepository(context, database, cliente, syncStore)
 
         assertNull(repository.autenticar(perfil.correo, "clave-segura"))
         assertNull(cliente.tokenStore.sesion)
-        assertEquals(3, server.requestCount)
+        assertEquals(1, server.requestCount)
     }
 
     @Test
-    fun registraEIniciaSesionLocalSiElServicioConfiguradoNoPublicaLaApiDeCloro() {
+    fun modoRemotoNoAceptaUnaCuentaLocalCuandoFallaElServidor() {
         val cliente = CloroApiClient(context, server.url("/").toString())
         val repository = LocalCloroRepository(context, database, cliente, syncStore)
-        server.enqueue(MockResponse().setResponseCode(404))
         val perfil = requireNotNull(repository.registrarUsuario(
-            "Operario", "local@test.local", "Granja", "clave-segura", RolUsuario.OPERARIO, listOf(1)
+            "Operario", "local@test.local", "Granja", "clave-segura", RolUsuario.OPERARIO,
+            listOf(1), modoDemostracion = true
         ))
         server.enqueue(MockResponse().setResponseCode(404))
-        assertEquals(perfil, repository.autenticar(perfil.correo, "clave-segura"))
+
+        assertThrows(IllegalStateException::class.java) {
+            repository.autenticar(perfil.correo, "clave-segura")
+        }
+        assertEquals(perfil, database.autenticar(perfil.correo, "clave-segura"))
         assertNull(cliente.tokenStore.sesion)
+        assertEquals(1, server.requestCount)
     }
 
     @Test

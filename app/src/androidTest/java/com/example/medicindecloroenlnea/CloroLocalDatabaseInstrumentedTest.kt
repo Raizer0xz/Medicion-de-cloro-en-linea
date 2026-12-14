@@ -40,7 +40,7 @@ class CloroLocalDatabaseInstrumentedTest {
 
         assertEquals(3, db.obtenerGranjas(null).size)
         assertTrue(db.obtenerGranjas(emptyList()).isEmpty())
-        assertEquals("Granja Los Aromos", db.obtenerGranjas(listOf(1)).single().second)
+        assertEquals("Granja de demostración 1", db.obtenerGranjas(listOf(1)).single().second)
         assertEquals(4, db.obtenerPuntos(1, listOf(1)).size)
         assertTrue(db.obtenerPuntos(1, listOf(2)).isEmpty())
         assertEquals(5, db.obtenerMediciones(1, listOf(1)).size)

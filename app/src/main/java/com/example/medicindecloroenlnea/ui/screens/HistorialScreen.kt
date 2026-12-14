@@ -6,6 +6,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -82,7 +90,11 @@ fun HistorialScreen(
             } else if (state.mediciones.isEmpty()) {
                 Text("Aún no hay mediciones para este punto.")
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TarjetaTendencia(state.mediciones)
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     items(state.mediciones, key = Medicion::id) { measurement ->
                         MedicionItem(
                             medicion = measurement,
@@ -139,6 +151,58 @@ fun HistorialScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun TarjetaTendencia(mediciones: List<Medicion>) {
+    val colors = MaterialTheme.colorScheme
+    val visibles = mediciones.asReversed().takeLast(30)
+    val valores = visibles.map(Medicion::nivelCloro)
+    val promedio = valores.average()
+    val minimo = valores.minOrNull() ?: return
+    val maximo = valores.maxOrNull() ?: return
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Tendencia de cloro · últimas ${visibles.size}", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Promedio ${formatearNivel(promedio)} · mínimo ${formatearNivel(minimo)} · máximo ${formatearNivel(maximo)} mg/L",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(136.dp)
+                    .semantics { contentDescription = "Gráfico de tendencia con ${visibles.size} mediciones reales de cloro" }
+            ) {
+                val left = 10f
+                val right = size.width - 10f
+                val top = 10f
+                val bottom = size.height - 10f
+                val spread = (maximo - minimo).takeIf { it > 0.0001 } ?: 1.0
+                val colorGrid = colors.outline.copy(alpha = 0.35f)
+                repeat(4) { index ->
+                    val y = top + (bottom - top) * index / 3f
+                    drawLine(colorGrid, androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Offset(right, y), 1f)
+                }
+                val path = Path()
+                visibles.forEachIndexed { index, measurement ->
+                    val x = if (visibles.size == 1) (left + right) / 2f else left + (right - left) * index / (visibles.size - 1)
+                    val y = bottom - ((measurement.nivelCloro - minimo) / spread).toFloat() * (bottom - top)
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path, colors.primary, style = Stroke(width = 4f, cap = StrokeCap.Round))
+                visibles.forEachIndexed { index, measurement ->
+                    val x = if (visibles.size == 1) (left + right) / 2f else left + (right - left) * index / (visibles.size - 1)
+                    val y = bottom - ((measurement.nivelCloro - minimo) / spread).toFloat() * (bottom - top)
+                    drawCircle(colors.tertiary, radius = 4f, center = androidx.compose.ui.geometry.Offset(x, y))
+                }
+            }
+        }
     }
 }
 

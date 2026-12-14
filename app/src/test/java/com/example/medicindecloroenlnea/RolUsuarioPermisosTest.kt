@@ -27,13 +27,14 @@ class RolUsuarioPermisosTest {
     }
 
     @Test
-    fun supervisionYJefaturaGestionanAccionesYAlertas() {
-        listOf(RolUsuario.SUPERVISOR, RolUsuario.JEFATURA).forEach { rol ->
+    fun supervisionYAdministracionGestionanAccionesYAlertas() {
+        listOf(RolUsuario.SUPERVISOR, RolUsuario.JEFATURA, RolUsuario.ADMINISTRADOR).forEach { rol ->
             assertTrue(rol.puedeRegistrarMediciones())
             assertTrue(rol.puedeGestionarAccionesCorrectivas())
             assertTrue(rol.puedeCerrarAlertas())
         }
         assertFalse(RolUsuario.SUPERVISOR.puedeAdministrarPuntos())
         assertTrue(RolUsuario.JEFATURA.puedeAdministrarPuntos())
+        assertTrue(RolUsuario.ADMINISTRADOR.puedeAdministrarPuntos())
     }
 }

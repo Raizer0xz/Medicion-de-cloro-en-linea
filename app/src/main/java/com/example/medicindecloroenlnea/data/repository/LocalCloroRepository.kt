@@ -192,53 +192,46 @@ class LocalCloroRepository internal constructor(
         direccion: String,
         clave: String,
         rol: RolUsuario,
-        granjasIds: List<Int>
+        granjasIds: List<Int>,
+        modoDemostracion: Boolean = false
     ): UsuarioAutenticado? {
         if (rol != RolUsuario.OPERARIO && rol != RolUsuario.AUDITOR) return null
-        if (apiClient.configurado) {
-            val remoto = intentarConexion {
-                registrarEnBackend(nombre, correo, direccion, clave, rol, granjasIds)
-            }
-            if (remoto != null && !servidorNoDisponible(remoto.code())) {
-                if (remoto.code() == 409) return null
-                check(remoto.isSuccessful) { "El servidor rechazó el registro (HTTP ${remoto.code()})." }
-                val perfil = intentarConexion { guardarSesionRemota(remoto.body(), correo, clave) }
-                if (perfil != null) return perfil
-            }
+        if (modoDemostracion) return database.registrarUsuario(nombre, correo, direccion, clave, rol, granjasIds)
+        check(apiClient.configurado) {
+            "El servidor de autenticaci\u00f3n no est\u00e1 configurado. Elige el modo de demostraci\u00f3n local solo para pruebas sin conexi\u00f3n."
         }
-        return database.registrarUsuario(nombre, correo, direccion, clave, rol, granjasIds)
+        val response = try {
+            registrarEnBackend(nombre, correo, direccion, clave, rol, granjasIds)
+        } catch (error: IOException) {
+            throw IOException("No se pudo conectar con el servidor de registro. Comprueba la red e int\u00e9ntalo nuevamente.", error)
+        }
+        if (response.code() == 409) return null
+        if (response.code() == 401 || response.code() == 403) {
+            throw IllegalStateException("Las cuentas conectadas deben ser creadas o invitadas por un administrador autorizado.")
+        }
+        check(response.isSuccessful) { "El servidor rechaz\u00f3 el registro (HTTP " + response.code() + ")." }
+        return guardarSesionRemota(response.body(), correo, clave)
     }
-
-    fun autenticar(correo: String, clave: String): UsuarioAutenticado? {
+    fun autenticar(correo: String, clave: String, modoDemostracion: Boolean = false): UsuarioAutenticado? {
         cerrarSesion()
-        if (!apiClient.configurado) return database.autenticar(correo, clave)
-        val response = intentarConexion {
+        if (modoDemostracion) return database.autenticar(correo, clave)
+        check(apiClient.configurado) {
+            "El servidor de autenticaci\u00f3n no est\u00e1 configurado. Selecciona el modo de demostraci\u00f3n local si corresponde."
+        }
+        val response = try {
             apiClient.service.iniciarSesion(ApiLoginRequest(correo.trim(), clave)).execute()
-        } ?: return database.autenticar(correo, clave)
-        if (response.isSuccessful) {
-            return intentarConexion { guardarSesionRemota(response.body(), correo, clave) }
-                ?: database.autenticar(correo, clave)
+        } catch (error: IOException) {
+            throw IOException("No se pudo conectar con el servidor de autenticaci\u00f3n. Comprueba la red e int\u00e9ntalo nuevamente.", error)
         }
-        if (servidorNoDisponible(response.code())) return database.autenticar(correo, clave)
-        if (response.code() != 401) return null
-        val perfilLocal = database.autenticar(correo, clave) ?: return null
-        if (perfilLocal.idRemoto != null ||
-            perfilLocal.rol !in setOf(RolUsuario.OPERARIO, RolUsuario.AUDITOR)
-        ) return null
-
-        val registro = intentarConexion {
-            registrarEnBackend(
-                perfilLocal.nombre, perfilLocal.correo, perfilLocal.direccion,
-                clave, perfilLocal.rol, perfilLocal.granjasIds
-            )
+        if (response.isSuccessful) return guardarSesionRemota(response.body(), correo, clave)
+        if (response.code() == 401) return null
+        val detalle = when (response.code()) {
+            403 -> "El servidor rechaz\u00f3 la operaci\u00f3n por permisos."
+            404 -> "El servidor no encontr\u00f3 la ruta de autenticaci\u00f3n configurada."
+            else -> "El servidor de autenticaci\u00f3n respondi\u00f3 HTTP " + response.code() + "."
         }
-        return if (registro?.isSuccessful == true) {
-            intentarConexion { guardarSesionRemota(registro.body(), correo, clave) }
-        } else {
-            null
-        }
+        throw IllegalStateException(detalle)
     }
-
     fun registrarMedicion(
         puntoId: Int,
         nivel: Double,

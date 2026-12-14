@@ -52,6 +52,8 @@ fun ResumenScreen(
                             com.example.medicindecloroenlnea.domain.model.RolUsuario.SUPERVISOR -> "Supervisor"
                             com.example.medicindecloroenlnea.domain.model.RolUsuario.JEFATURA -> "Jefatura"
                             com.example.medicindecloroenlnea.domain.model.RolUsuario.AUDITOR -> "Auditor (solo lectura)"
+                            com.example.medicindecloroenlnea.domain.model.RolUsuario.ADMINISTRADOR -> "Administrador"
+                            com.example.medicindecloroenlnea.domain.model.RolUsuario.ADMINISTRADOR_PLATAFORMA -> "Administrador principal"
                         }
                     )
                     DatoResumen(

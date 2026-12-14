@@ -7,9 +7,9 @@ import kotlinx.coroutines.flow.flowOf
 class FakeCloroRepository : CloroRepository {
 
     private val granjas = listOf(
-        Granja(1, "Granja Los Aromos"),
-        Granja(2, "Granja El Roble"),
-        Granja(3, "Granja Santa Rosa")
+        Granja(1, "Granja de demostración 1"),
+        Granja(2, "Granja de demostración 2"),
+        Granja(3, "Granja de demostración 3")
     )
 
     private fun punto(id: Int, granjaId: Int, nombre: String, nivel: Double) =

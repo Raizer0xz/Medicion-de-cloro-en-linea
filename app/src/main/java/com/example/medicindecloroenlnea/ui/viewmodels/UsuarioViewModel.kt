@@ -16,9 +16,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.io.IOException
 
 class UsuarioViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = LocalCloroRepository(application)
+    val granjasDisponibles = repository.obtenerGranjas()
     private val _uiState = MutableStateFlow(UsuarioUiState())
     val uiState: StateFlow<UsuarioUiState> = _uiState.asStateFlow()
 
@@ -52,7 +54,7 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
         return !errors.tieneErrores()
     }
 
-    fun registrarUsuario(onCompleted: (Boolean, String?) -> Unit) {
+    fun registrarUsuario(modoDemostracion: Boolean = false, onCompleted: (Boolean, String?) -> Unit) {
         if (operacionEnCurso) return
         if (!validarFormulario()) {
             onCompleted(false, null)
@@ -69,11 +71,14 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
                         user.direccion,
                         user.clave,
                         user.rol,
-                        user.granjasIds
+                        user.granjasIds,
+                        modoDemostracion
                     )
                 } to null
             } catch (error: SQLiteException) {
                 null to "No se pudo guardar la cuenta por un error de base de datos."
+            } catch (error: IOException) {
+                null to (error.localizedMessage ?: "No se pudo conectar con el servidor de registro.")
             } catch (error: IllegalStateException) {
                 null to (error.localizedMessage ?: "No se pudo guardar la cuenta.")
             } finally {
@@ -87,15 +92,18 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     fun iniciarSesion(
         correo: String,
         clave: String,
+        modoDemostracion: Boolean = false,
         onCompleted: (Boolean, String?) -> Unit
     ) {
         if (operacionEnCurso) return
         operacionEnCurso = true
         viewModelScope.launch {
             val result = try {
-                withContext(Dispatchers.IO) { repository.autenticar(correo, clave) } to null
+                withContext(Dispatchers.IO) { repository.autenticar(correo, clave, modoDemostracion) } to null
             } catch (error: SQLiteException) {
                 null to "No se pudo consultar la cuenta por un error de base de datos."
+            } catch (error: IOException) {
+                null to (error.localizedMessage ?: "No se pudo conectar con el servidor de autenticación.")
             } catch (error: IllegalStateException) {
                 null to (error.localizedMessage ?: "No se pudo consultar la cuenta.")
             } finally {
