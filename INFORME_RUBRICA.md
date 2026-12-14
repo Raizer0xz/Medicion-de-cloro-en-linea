@@ -58,7 +58,7 @@ Este anexo registra las comprobaciones ejecutadas en esta sesión y prevalece so
 - Servicios HTTPS locales: al cierre no se encontraron listeners en 8443, 4173 ni 18081. No se marca como aprobada la comprobación en vivo desde iPhone/Android ni la sincronización física.
 - Base de evaluación: no se aplicó `V5__administrador_plataforma.sql` ni se modificó una cuenta. El nuevo rol y las migraciones solo se comprobaron en código/pruebas H2. Se requiere respaldo y aplicación controlada en QA.
 - Cuenta Omar: bloqueada por confirmación. Antes de cambiar el rol a `ADMINISTRADOR_PLATAFORMA`, Omar debe confirmar que la cuenta objetivo usa exactamente `oma.pina@duocuc.cl`. No se leyó ni modificó su registro, contraseña o historial.
-- Git: ambos repositorios continúan con cambios locales sin commit. No se hizo commit, push, merge, rebase ni cambios a `main`/`develop`.
+- Git (estado histórico al tomar ese anexo): ambos repositorios tenían cambios locales sin commit. En esta sesión posterior se hicieron dos commits locales exclusivamente documentales, detallados en el anexo siguiente; no hubo push, merge, rebase ni cambios a `main`/`develop`.
 - Trello: no se inspeccionó ni editó el tablero; las evidencias reales siguen pendientes.
 
 ### Estado de cierre
@@ -81,4 +81,14 @@ El cierre técnico **no está completo**. Bloquean el cierre: confirmar el corre
 - Se generaron siete PDF de estudio y defensa en `DEFENSA_FINAL_OMAR/`. Chrome headless los generó; se verificó que cada archivo supera 70 KB y comienza con la firma `%PDF-`. Estos documentos no sustituyen las pruebas pendientes ni certifican cierre de rúbrica.
 - La prueba de acceso remoto 4G/5G con el computador apagado continúa pendiente. No se publicó el backend, no se contrató alojamiento y el servicio local no es accesible desde fuera de la red.
 - Trello permanece sin actualizar: el conector está disponible en el directorio, pero no instalado/conectado en esta sesión y la página del tablero no puede leerse. No se alteraron tarjetas, miembros ni estados. Requiere conexión de la cuenta Trello autorizada en ChatGPT.
-- No se crearon commits locales en este paso: el árbol contiene modificaciones mixtas y el emulador/build no permitieron cerrar la verificación de los cambios Android. No se atribuyeron ni comprometieron archivos en bloque.
+- No se creó un commit de código Android/PWA en este paso porque el árbol contiene cambios mixtos y la instrumentada quedó incompleta. Sí se registraron por separado dos commits documentales de Omar; no se atribuyeron ni comprometieron archivos de código en bloque.
+
+### Verificación Android posterior
+
+- `:app:assembleDebug` terminó correctamente usando una caché Gradle QA alternativa, sin borrar la caché que había fallado. APK: `app/build/outputs/apk/debug/app-debug.apk`; SHA-256 `9E9F6AF1EA1B1F060C1B5ACFFC2F01F006930AC94EED75C94C89EB1CC6CD2954`; `apksigner verify` confirmó firma debug V2. Esta no es una firma release.
+- `:app:testDebugUnitTest`: **21 tests, 0 fallos, 0 errores, 0 omitidos**.
+- `adb install -r` instaló el APK en el AVD Medium_Tablet existente (`emulator-5554`) y lanzó `com.example.medicindecloroenlnea.qa`. El uso de `-r` actualizó el paquete sin desinstalarlo. El proceso quedó en `MainActivity`.
+- Captura real de la pantalla de inicio: `DEFENSA_FINAL_OMAR/captura-android-tablet.png`. En esta captura de tablet landscape se observan controles del sistema flotantes que cubren parte del formulario y un hero/campos muy extendidos horizontalmente; la revisión visual completa queda pendiente. No se modificó la interfaz durante esta verificación.
+- La suite instrumentada anterior recibió 11/26 resultados y marcó un caso fallido cuando ADB reportó `device 'emulator-5554' not found`; no se obtuvieron resultados de los otros 15 casos. Debe repetirse en el mismo AVD cuando la persona pueda mantenerlo conectado y después de que termine de revisar la vista previa.
+- La PWA permanece en vista previa Chrome iPhone 13; no se ejecutó desde Safari físico en este paso. La prueba de acceso remoto con datos móviles y computador apagado permanece pendiente.
+- Commits documentales locales de Omar en `feat/omar-ios-pwa`: `9f9196c` (siete guías PDF y fuentes; rúbrica/evidencias) y `c7e4bf8` (pasos para conectar Trello). Ambos usan `Omar Piña <oma.pina@duocuc.cl>`. Sin push ni merge.
