@@ -42,3 +42,11 @@ Los aportes PWA siguientes pertenecen a Omar Piña (`oma.pina@duocuc.cl`), rama 
 - Adjuntar evidencia de revisión mutua, como comentarios sobre PR o revisión de cambios, solo si realmente ocurrió.
 
 No crear tarjetas retrospectivas con fechas o capturas inventadas. Las pruebas físicas distintas de login y panel, sincronización entre dispositivos y correcciones de backend pendientes de commit no deben marcarse como terminadas.
+
+
+## Evidencia adicional 15-12-2026
+
+- Se ajustó la PWA del operario, sus campos complementarios y el uso de API del mismo origen HTTPS. La compilación de producción y el flujo automatizado Chrome móvil verificaron login sintético, cola offline tras recarga, reconexión, una medición confirmada y preparación manual de correo/WhatsApp sin envío. Relacionar con las tarjetas existentes de sincronización y presentación de PWA, sin crear duplicados. La evidencia no cubre dispositivos físicos ni otras redes. Ver `docs/resultados-wifi-eft.md`.
+- Backend: `mvnw.cmd -B -o verify`, 22 pruebas aprobadas; JaCoCo 723/791 líneas (91,40 %), umbral cumplido.
+- Android: 21/21 unitarias aprobadas. Instrumentadas no ejecutadas: ADB agotó el tiempo consultando `emulator-5556` y Gradle obtuvo API desconocida.
+- APK Wi-Fi actual: firma v2 verificada, paquete separado `com.example.medicindecloroenlnea.omar.wifi`, SHA-256 `7B27C83D406C2DCF99F17EC5D5AB17C7CC3CF269D19F5C67174113E57585F4DC`. URL local actual `https://192.168.1.19:18443/MedicionCloro-WiFi.apk`. La aplicación Android conserva esta dirección al compilarse.
