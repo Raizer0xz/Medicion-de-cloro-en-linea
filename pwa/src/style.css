@@ -125,3 +125,27 @@ body:has(.shell[data-section="mapa"]) .page-content> :not(#mapa){display:none!im
 .recover-link{justify-self:start;padding:4px 0}
 :root:not([data-theme="light"]) .login-role-choice button{background:#252b2f;border-color:#485158;color:#B8C0C5}
 :root:not([data-theme="light"]) .login-role-choice button.role-selected{background:#087F8C;color:#F4F5F6;border-color:#45C8BD}
+
+.sync-indicator {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 5px solid var(--blue);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.shell > .sync-indicator { position: sticky; top: 0; z-index: 510; }
+.sync-indicator-details { display: flex; align-items: center; gap: 10px; }
+.sync-indicator-details > svg { flex-shrink: 0; color: var(--blue); }
+.sync-indicator-counts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
+.sync-indicator.ready { border-inline-start-color: var(--green); }
+.sync-indicator.ready svg { color: var(--green); }
+.sync-indicator.offline, .sync-indicator.pending { border-inline-start-color: var(--yellow); }
+.sync-indicator.offline svg, .sync-indicator.pending svg { color: var(--yellow); }
+.sync-indicator.error { border-inline-start-color: var(--red); }
+.sync-indicator.error svg { color: var(--red); }

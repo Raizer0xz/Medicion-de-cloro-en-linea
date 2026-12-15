@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Bell, ClipboardPlus, History, Home, MapPinned, Moon, Sun, UserRound, LocateFixed } from 'lucide-react'
+import { Bell, ClipboardPlus, History, Home, MapPinned, Moon, Sun, UserRound, LocateFixed, CircleAlert, CircleCheck, RefreshCw, WifiOff } from 'lucide-react'
 import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import packageInfo from '../package.json'
@@ -15,24 +15,74 @@ type User = { id: number; nombre: string; correo: string; direccion: string; rol
 type ManagedUser = { id: number; nombre: string; correo: string; direccion: string; rol: string; granjas: Farm[] }
 type Session = { token: string; usuario: User }
 type MeasurementPayload = { puntoId: number; nivelCloroMgL: number; fechaHora: string; tipoCloro?: string; temperaturaAguaC?: number; temperaturaAmbienteC?: number; humedadPorcentaje?: number; latitud?: number; longitud?: number; precisionGpsMetros?: number; instrumento?: string; metodo?: string; observaciones?: string }
-type OfflineMeasurement = { localId: string; ownerId: number; payload: MeasurementPayload; createdAt: string; status?: 'pending' | 'syncing' | 'error'; attempts?: number; lastError?: string }
-type CachedSnapshot = { points: Point[]; measurements: Measurement[]; alerts: Alert[] }
+type OfflineMeasurement = { localId: string; ownerId: number; payload: MeasurementPayload; createdAt: string; status?: 'pending' | 'syncing' | 'error'; lastError?: string; requiresReview?: boolean }
+type CachedSnapshot = { companies?: Company[]; farms?: Farm[]; profile?: User; points: Point[]; measurements: Measurement[]; alerts: Alert[] }
+type LocalPhoto = { id: string; ownerId: number; file: File; savedAt: string }
 type AuthMode = 'login' | 'register' | 'recover'
 type Section = 'inicio' | 'mediciones' | 'mapa' | 'historial' | 'alertas' | 'perfil'
 type ChlorineState = 'normal' | 'advertencia' | 'critico'
+type SyncHealth = 'offline' | 'syncing' | 'error' | 'checking' | 'pending' | 'ready'
 class ApiConnectionError extends Error {}
+class ApiRequestError extends Error {
+  constructor(readonly status: number, message: string) { super(message) }
+}
 const API = (import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8080' : '')).replace(/\/+$/, '')
 const DB_NAME = 'medicion-cloro-offline'
 const ADMIN_ROLES = ['JEFATURA', 'ADMINISTRADOR', 'ADMINISTRADOR_PLATAFORMA']
 
+function sessionExpiry(token: string): number {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : 0
+  } catch { return 0 }
+}
+
+function SyncStatus({ health, pending, localPhotos, lastSyncAt, allowSync, onSync }: {
+  health: SyncHealth; pending: number; localPhotos: number; lastSyncAt: string
+  allowSync: boolean; onSync: () => void
+}) {
+  const states = {
+    offline: { text: 'Sin internet', Icon: WifiOff },
+    syncing: { text: 'Enviando al servidor', Icon: RefreshCw },
+    error: { text: 'Servidor sin respuesta', Icon: CircleAlert },
+    checking: { text: 'Comprobando servidor', Icon: RefreshCw },
+    pending: { text: 'Conectado. Hay envíos pendientes', Icon: CircleAlert },
+    ready: { text: allowSync ? 'Conectado y al día' : 'Servidor disponible', Icon: CircleCheck },
+  }
+  const { text, Icon } = states[health]
+  const sent = lastSyncAt ? new Date(lastSyncAt).toLocaleString('es-CL') : 'Sin envíos confirmados'
+  return <aside className={`sync-indicator ${health}`} aria-label="Estado de sincronización">
+    <div className="sync-indicator-details" role="status">
+      <Icon aria-hidden size={25} />
+      <div><strong>{text}</strong>
+        {allowSync && <div className="sync-indicator-counts">
+          <span>Mediciones pendientes {pending}</span>
+          <span>Fotos guardadas en este dispositivo {localPhotos}</span>
+          <span>{lastSyncAt ? `Último envío ${sent}` : sent}</span>
+        </div>}
+      </div>
+    </div>
+    {allowSync && <button className="secondary-button" type="button" disabled={health === 'syncing' || health === 'offline'} onClick={onSync}>
+      Sincronizar ahora
+    </button>}
+  </aside>
+}
+
 function openOfflineDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(DB_NAME, 2)
+    const opening = indexedDB.open(DB_NAME, 3)
     opening.onupgradeneeded = () => {
       if (!opening.result.objectStoreNames.contains('pending-measurements')) opening.result.createObjectStore('pending-measurements', { keyPath: 'localId' })
       if (!opening.result.objectStoreNames.contains('api-cache')) opening.result.createObjectStore('api-cache')
+      if (!opening.result.objectStoreNames.contains('local-photos')) {
+        opening.result.createObjectStore('local-photos', { keyPath: 'id' }).createIndex('owner', 'ownerId')
+      }
     }
-    opening.onsuccess = () => resolve(opening.result)
+    opening.onsuccess = () => {
+      opening.result.onversionchange = () => opening.result.close()
+      resolve(opening.result)
+    }
+    opening.onblocked = () => reject(new Error('Cierra las otras pestañas de Cloro para actualizar el almacenamiento local.'))
     opening.onerror = () => reject(opening.error)
   })
 }
@@ -60,18 +110,27 @@ async function pendingMeasurements(ownerId: number): Promise<OfflineMeasurement[
   const db = await openOfflineDb()
   return new Promise((resolve, reject) => {
     const request = db.transaction('pending-measurements').objectStore('pending-measurements').getAll()
-    request.onsuccess = () => { db.close(); resolve((request.result as OfflineMeasurement[]).filter(item => item.ownerId === ownerId)) }
+    request.onsuccess = () => {
+      db.close()
+      resolve((request.result as OfflineMeasurement[]).filter(item => item.ownerId === ownerId)
+        .map(item => item.status === 'syncing' ? { ...item, status: 'pending' as const } : item)
+        .sort((left, right) => left.createdAt.localeCompare(right.createdAt)))
+    }
     request.onerror = () => { db.close(); reject(request.error) }
   })
 }
 
-async function savePending(item: OfflineMeasurement): Promise<void> {
+async function savePending(item: OfflineMeasurement, onlyIfPresent = false): Promise<void> {
   const db = await openOfflineDb()
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('pending-measurements', 'readwrite')
-    transaction.objectStore('pending-measurements').put(item)
+    const queue = transaction.objectStore('pending-measurements')
+    if (onlyIfPresent) {
+      const existing = queue.get(item.localId)
+      existing.onsuccess = () => { if (existing.result) queue.put(item) }
+    } else queue.add(item)
     transaction.oncomplete = () => { db.close(); resolve() }
-    transaction.onerror = () => { db.close(); reject(transaction.error) }
+    transaction.onabort = () => { db.close(); reject(transaction.error) }
   })
 }
 
@@ -85,11 +144,35 @@ async function removePending(localId: string): Promise<void> {
   })
 }
 
+async function userPhotos(ownerId: number): Promise<LocalPhoto[]> {
+  const db = await openOfflineDb()
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('local-photos').objectStore('local-photos').index('owner').getAll(ownerId)
+    request.onsuccess = () => { db.close(); resolve(request.result as LocalPhoto[]) }
+    request.onerror = () => { db.close(); reject(request.error) }
+  })
+}
+
+async function savePhoto(photo: LocalPhoto): Promise<void> {
+  const db = await openOfflineDb()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('local-photos', 'readwrite')
+    transaction.objectStore('local-photos').add(photo)
+    transaction.oncomplete = () => { db.close(); resolve() }
+    transaction.onabort = () => { db.close(); reject(transaction.error) }
+  })
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => {
-    const stored = sessionStorage.getItem('session')
-    return stored ? JSON.parse(stored) as Session : null
+    try {
+      const stored = JSON.parse(sessionStorage.getItem('session') ?? 'null') as Session | null
+      if (stored?.usuario?.id && sessionExpiry(stored.token) > Date.now()) return stored
+    } catch { /* Una sesión local incompleta requiere autenticarse de nuevo. */ }
+    sessionStorage.removeItem('session')
+    return null
   })
+  const currentSession = useRef(session)
   const [authMode, setAuthMode] = useState<AuthMode>('login')
   const [loginRoleHint, setLoginRoleHint] = useState<'ADMINISTRADOR' | 'SUPERVISOR' | 'OPERARIO'>('OPERARIO')
   const [rememberEmail, setRememberEmail] = useState(localStorage.getItem('cloro-remember-email') === 'true')
@@ -102,10 +185,15 @@ export default function App() {
   const [alerts, setAlerts] = useState<Alert[]>([])
   const [profile, setProfile] = useState<User | null>(null)
   const [pending, setPending] = useState<OfflineMeasurement[]>([])
+  const [photos, setPhotos] = useState<LocalPhoto[]>([])
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
+  const [backendAvailable, setBackendAvailable] = useState<boolean | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const syncLock = useRef(false)
+  const saveLock = useRef(false)
   const [editing, setEditing] = useState<Measurement | null>(null)
   const [editingPoint, setEditingPoint] = useState<Point | null>(null)
   const [editingCompany, setEditingCompany] = useState<Company | null>(null)
@@ -115,10 +203,9 @@ export default function App() {
   const [gpsMessage, setGpsMessage] = useState('')
   const [measurementLevel, setMeasurementLevel] = useState('')
   const [measurementPointId, setMeasurementPointId] = useState('')
-  const [retryIdempotency, setRetryIdempotency] = useState<{ fingerprint: string; key: string } | null>(null)
   const [measurementFormDirty, setMeasurementFormDirty] = useState(false)
   const [updateAvailable, setUpdateAvailable] = useState(false)
-  const [lastSyncAt, setLastSyncAt] = useState(localStorage.getItem('cloro-last-sync') ?? '')
+  const lastSyncAt = session ? localStorage.getItem(`cloro-last-sync:${session.usuario.id}`) ?? '' : ''
   const measurementFormRef = useRef<HTMLFormElement>(null)
   const authSubmitLock = useRef(false)
   const [section, setSection] = useState<Section>('inicio')
@@ -148,13 +235,7 @@ export default function App() {
     window.dispatchEvent(new Event('cloro-apply-update'))
   }
 
-  useEffect(() => {
-    const onOnline = () => { setOnline(true); void syncPending() }
-    const onOffline = () => setOnline(false)
-    window.addEventListener('online', onOnline)
-    window.addEventListener('offline', onOffline)
-    return () => { window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline) }
-  }, [session])
+  useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl) }, [photoUrl])
 
   const farmsForCompany = useMemo(() => farms.filter(farm => companyFilter === 'all' || farm.empresaId === Number(companyFilter)), [farms, companyFilter])
   useEffect(() => {
@@ -254,19 +335,16 @@ export default function App() {
       })
     } catch (cause) {
       if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) {
-        throw new Error(isAuthenticationRequest
+        throw new ApiConnectionError(isAuthenticationRequest
           ? 'El servidor tardó demasiado en responder. Comprueba la conexión y vuelve a intentarlo.'
           : 'La solicitud tardó demasiado. Comprueba la conexión y vuelve a intentarlo.')
       }
       throw new ApiConnectionError('No se pudo conectar con el servidor. Comprueba la red y la dirección de la API.')
     } finally { window.clearTimeout(timeout) }
     if (!response.ok) {
-      if (response.status === 401 && session) {
-        sessionStorage.removeItem('session')
-        setSession(null)
-      }
+      if (response.status === 401 && session && currentSession.current === session) closeSession()
       const endpoint = new URL(response.url).pathname
-      throw new Error(response.status === 401 ? 'La sesión venció o las credenciales son incorrectas.' :
+      throw new ApiRequestError(response.status, response.status === 401 ? 'La sesión venció o las credenciales son incorrectas.' :
         response.status === 403 ? 'Tu rol no tiene permiso para esta operación.' :
           response.status === 404 ? `El backend no encontró ${endpoint}. Verifica la URL base y que la versión de la API esté activa.` :
             `La solicitud a ${endpoint} falló (${response.status}).`)
@@ -276,35 +354,88 @@ export default function App() {
 
   async function load() {
     if (!session) return
+    const ownerId = session.usuario.id
+    const showSnapshot = (snapshot: CachedSnapshot) => {
+      setCompanies(snapshot.companies ?? [])
+      setFarms(snapshot.farms ?? [])
+      setPoints(snapshot.points)
+      setMeasurements(snapshot.measurements)
+      setAlerts(snapshot.alerts)
+      setProfile(snapshot.profile ?? null)
+    }
     try {
-      const [nextCompanies, nextFarms, nextPoints, nextMeasurements, nextAlerts, nextProfile, queued] = await Promise.all([
+      if (!navigator.onLine) throw new ApiConnectionError('Sin internet. Puedes usar los datos guardados en este dispositivo.')
+      const [nextCompanies, nextFarms, nextPoints, nextMeasurements, nextAlerts, nextProfile] = await Promise.all([
         request<Company[]>('/api/v1/empresas'),
         request<Farm[]>('/api/v1/granjas'),
         request<Point[]>('/api/v1/puntos'), request<Measurement[]>('/api/v1/mediciones'),
-        request<Alert[]>('/api/v1/alertas'), request<User>('/api/v1/usuarios/perfil'), pendingMeasurements(session.usuario.id),
+        request<Alert[]>('/api/v1/alertas'), request<User>('/api/v1/usuarios/perfil'),
       ])
-      setCompanies(nextCompanies); setFarms(nextFarms); setPoints(nextPoints); setMeasurements(nextMeasurements); setAlerts(nextAlerts); setProfile(nextProfile); setPending(queued)
+      if (currentSession.current !== session) return
+      const snapshot = { companies: nextCompanies, farms: nextFarms, points: nextPoints,
+        measurements: nextMeasurements, alerts: nextAlerts, profile: nextProfile }
+      showSnapshot(snapshot)
       setCompanyFilter(current => (current === 'all' || !nextCompanies.some(company => String(company.id) === current)) && nextCompanies.length ? String(nextCompanies[0].id) : current)
-      await saveSnapshot(session.usuario.id, { points: nextPoints, measurements: nextMeasurements, alerts: nextAlerts })
-      setError('')
+      await saveSnapshot(ownerId, snapshot)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar la información.')
-      const cached = await readSnapshot(session.usuario.id)
-      if (cached) {
-        const data = cached
-        setPoints(data.points); setMeasurements(data.measurements); setAlerts(data.alerts)
+      if (currentSession.current !== session) return
+      // Un rechazo de permisos no habilita datos antiguos de la granja.
+      if (cause instanceof ApiRequestError && cause.status === 403) {
+        showSnapshot({ points: [], measurements: [], alerts: [] })
+      } else {
+        const cached = await readSnapshot(ownerId).catch(() => undefined)
+        if (cached && currentSession.current === session) showSnapshot(cached)
       }
-      try { setPending(await pendingMeasurements(session.usuario.id)) } catch { setPending([]) }
+      if (currentSession.current === session) setError(cause instanceof Error ? cause.message : 'No se pudo actualizar la información.')
     }
   }
 
-  useEffect(() => { void load() }, [session])
+  function closeSession() {
+    currentSession.current = null
+    sessionStorage.removeItem('session')
+    setSession(null)
+    setCompanies([]); setFarms([]); setPoints([]); setMeasurements([]); setAlerts([]); setProfile(null)
+    setPending([]); setPhotos([]); setPhotoUrl(''); setEditing(null); setMessage(''); setError('')
+    setCompanyFilter('all'); setFarmFilter('all'); setPointFilter('all'); setSection('inicio')
+  }
+
   useEffect(() => {
-    if (!session) return
-    const refreshAlerts = () => { if (document.visibilityState === 'visible') void load() }
-    window.addEventListener('focus', refreshAlerts)
-    const timer = window.setInterval(refreshAlerts, 30000)
-    return () => { window.removeEventListener('focus', refreshAlerts); window.clearInterval(timer) }
+    const refresh = () => {
+      setOnline(navigator.onLine)
+      if (document.visibilityState === 'visible') void syncPending()
+    }
+    const disconnect = () => { setOnline(false); setBackendAvailable(null) }
+    window.addEventListener('online', refresh)
+    window.addEventListener('offline', disconnect)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    const timer = window.setInterval(refresh, 30000)
+    const remaining = session ? sessionExpiry(session.token) - Date.now() : 0
+    const expiryTimer = session ? window.setTimeout(() => {
+      if (currentSession.current !== session) return
+      closeSession(); setError('Tu sesión venció. Inicia sesión para continuar; los pendientes se conservaron.')
+    }, Math.max(0, Math.min(remaining, 2147483647))) : undefined
+    if (session) {
+      void pendingMeasurements(session.usuario.id).then(queue => {
+        if (currentSession.current === session && !syncLock.current) setPending(queue)
+      }).catch(() => setError('No se pudo abrir la cola de envíos en este dispositivo.'))
+      void userPhotos(session.usuario.id).then(result => {
+        if (currentSession.current !== session) return
+        setPhotos(result)
+        const latest = [...result].sort((a, b) => b.savedAt.localeCompare(a.savedAt))[0]
+        if (latest) setPhotoUrl(URL.createObjectURL(latest.file))
+      }).catch(() => setError('No se pudieron abrir las fotografías guardadas.'))
+    }
+    refresh()
+    return () => {
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('offline', disconnect)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      window.clearInterval(timer); window.clearTimeout(expiryTimer)
+    }
   }, [session])
 
   async function submitAuth(event: React.FormEvent<HTMLFormElement>) {
@@ -340,25 +471,28 @@ export default function App() {
             setRememberedEmail('')
           }
         }
-        sessionStorage.setItem('session', JSON.stringify(result)); setSession(result)
+        if (!result.usuario?.id || sessionExpiry(result.token) <= Date.now()) throw new Error('El servidor no entregó una sesión válida.')
+        sessionStorage.setItem('session', JSON.stringify(result)); currentSession.current = result; setSession(result)
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo completar la solicitud.') }
     finally { authSubmitLock.current = false; setBusy(false) }
   }
 
   async function saveMeasurement(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError(''); setMessage('')
+    event.preventDefault()
+    if (!session || saveLock.current) return
+    setError(''); setMessage('')
     const form = event.currentTarget
     const data = new FormData(form)
     const optionalNumber = (name: string) => { const value = String(data.get(name) ?? '').trim(); return value ? Number(value.replace(',', '.')) : undefined }
     const enteredLevel = Number(String(data.get('nivel') ?? '').trim().replace(',', '.'))
     if (!Number.isFinite(enteredLevel) || enteredLevel < 0 || enteredLevel > 20) {
-      setError('La concentración debe ser un número entre 0 y 20 mg/L.'); setBusy(false); return
+      setError('La concentración debe ser un número entre 0 y 20 mg/L.'); return
     }
     const selectedPoint = visiblePoints.find(point => point.id === Number(data.get('puntoId')))
     if (!selectedPoint || (session?.usuario.rol === 'OPERARIO' &&
         (farmFilter === 'all' || selectedPoint.granjaId !== Number(farmFilter)))) {
-      setError('Selecciona una granja autorizada y un punto de medición de esa granja.'); setBusy(false); return
+      setError('Selecciona una granja autorizada y un punto de medición de esa granja.'); return
     }
     const payload: MeasurementPayload = {
       puntoId: Number(data.get('puntoId')), nivelCloroMgL: enteredLevel, fechaHora: new Date().toISOString().slice(0, 19),
@@ -368,19 +502,28 @@ export default function App() {
       instrumento: String(data.get('instrumento') || '').trim() || undefined, metodo: String(data.get('metodo') || '').trim() || undefined,
       observaciones: String(data.get('observaciones') || '').trim() || undefined,
     }
-    const fingerprint = JSON.stringify(payload)
-    const requestId = editing ? null : retryIdempotency?.fingerprint === fingerprint ? retryIdempotency.key : crypto.randomUUID()
-    if (requestId) setRetryIdempotency({ fingerprint, key: requestId })
+    saveLock.current = true
+    setBusy(true)
     try {
-      if (editing) await request(`/api/v1/mediciones/${editing.id}`, { method: 'PUT', body: JSON.stringify(payload) })
-      else await request('/api/v1/mediciones', { method: 'POST', headers: { 'Idempotency-Key': requestId! }, body: JSON.stringify(payload) })
-      form.reset(); setEditing(null); setMeasurementGps(null); setGpsMessage(''); setMeasurementLevel(''); setMeasurementPointId(''); setRetryIdempotency(null); setMessage(editing ? 'Medición actualizada y recibida por el servidor.' : 'Medición guardada y recibida por el servidor.'); await load()
+      if (editing) {
+        await request(`/api/v1/mediciones/${editing.id}`, { method: 'PUT', body: JSON.stringify(payload) })
+        setMessage('Cambio recibido por el servidor.')
+        void load()
+      } else {
+        const item: OfflineMeasurement = { localId: crypto.randomUUID(), ownerId: session.usuario.id,
+          payload, createdAt: new Date().toISOString(), status: 'pending' }
+        await savePending(item)
+        if (currentSession.current !== session) return
+        setPending(current => [...current, item])
+        setMessage('Medición guardada en este dispositivo. Envío pendiente.')
+        void syncPending()
+      }
+      if (currentSession.current !== session) return
+      form.reset(); setEditing(null); setMeasurementGps(null); setGpsMessage('')
+      setMeasurementLevel(''); setMeasurementPointId(''); setMeasurementFormDirty(false)
     } catch (cause) {
-      if (!editing && (!online || cause instanceof ApiConnectionError || cause instanceof TypeError || (cause instanceof DOMException && cause.name === 'AbortError'))) {
-        const item: OfflineMeasurement = { localId: requestId!, ownerId: session?.usuario.id ?? 0, payload, createdAt: new Date().toISOString(), status: 'pending', attempts: 0 }
-        await savePending(item); setPending(current => [...current.filter(existing => existing.localId !== item.localId), item]); form.reset(); setMeasurementGps(null); setGpsMessage(''); setMeasurementLevel(''); setMeasurementPointId(''); setRetryIdempotency(null); setMessage('La medición quedó pendiente solo en este dispositivo; aún no hay confirmación del servidor. Se reintentará con la misma clave para evitar duplicados.')
-      } else setError(cause instanceof Error ? cause.message : 'No se pudo guardar la medición.')
-    } finally { setBusy(false) }
+      setError(editing && cause instanceof Error ? cause.message : 'No se pudo guardar la medición en el dispositivo. Los campos siguen en el formulario.')
+    } finally { saveLock.current = false; setBusy(false) }
   }
 
   function captureMeasurementGps() {
@@ -393,26 +536,75 @@ export default function App() {
     )
   }
 
-  async function syncPending() {
-    if (!session || !navigator.onLine) return
-    setBusy(true)
+  async function isBackendAvailable(): Promise<boolean> {
+    if (!navigator.onLine || !API) return false
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), 8000)
     try {
+      const response = await fetch(`${API}/actuator/health`, { cache: 'no-store', signal: controller.signal })
+      return response.ok && (await response.json()).status === 'UP'
+    } catch { return false }
+    finally { window.clearTimeout(timer) }
+  }
+
+  async function syncPending(manual = false) {
+    if (syncLock.current) return
+    if (!navigator.onLine) {
+      if (session) await load()
+      return
+    }
+    syncLock.current = true
+    try {
+      const available = await isBackendAvailable()
+      setBackendAvailable(available)
+      if (currentSession.current !== session || !session) return
+      if (!available) { await load(); return }
       const queued = await pendingMeasurements(session.usuario.id)
-      for (const item of queued) {
-        await savePending({ ...item, status: 'syncing', attempts: (item.attempts ?? 0) + 1, lastError: undefined })
-        setPending(current => current.map(entry => entry.localId === item.localId ? { ...entry, status: 'syncing', attempts: (entry.attempts ?? 0) + 1, lastError: undefined } : entry))
-        try { await request('/api/v1/mediciones', { method: 'POST', headers: { 'Idempotency-Key': item.localId }, body: JSON.stringify(item.payload) }) }
-        catch (cause) {
-          const lastError = cause instanceof Error ? cause.message : 'No se pudo sincronizar.'
-          const failed = { ...item, status: 'error' as const, attempts: (item.attempts ?? 0) + 1, lastError }
-          await savePending(failed); setPending(current => current.map(entry => entry.localId === item.localId ? failed : entry))
-          throw cause
+      setPending(queued)
+      const eligible = queued.filter(item => manual || !item.requiresReview)
+      setSyncing(eligible.length > 0)
+      let confirmed = 0
+      for (const item of eligible) {
+        if (currentSession.current !== session || !navigator.onLine) break
+        setPending(current => current.map(entry => entry.localId === item.localId ? { ...entry, status: 'syncing' } : entry))
+        try {
+          const received = await request<Measurement>('/api/v1/mediciones', {
+            method: 'POST', headers: { 'Idempotency-Key': item.localId }, body: JSON.stringify(item.payload),
+          })
+          if (!received?.id) throw new ApiConnectionError('Falta la confirmación de la medición.')
+          await removePending(item.localId)
+          localStorage.setItem(`cloro-last-sync:${session.usuario.id}`, new Date().toISOString())
+          confirmed++
+        } catch (cause) {
+          const status = cause instanceof ApiRequestError ? cause.status : 0
+          const requiresReview = status >= 400 && status < 500 && ![401, 408, 409, 429].includes(status)
+          const failed = { ...item, status: 'error' as const, requiresReview,
+            lastError: cause instanceof Error ? cause.message : 'El envío sigue pendiente.' }
+          await savePending(failed, true)
+          if (cause instanceof ApiConnectionError || status >= 500) setBackendAvailable(false)
+          if (!requiresReview) break
         }
-        await removePending(item.localId)
       }
-      setPending(await pendingMeasurements(session.usuario.id)); setMessage(queued.length ? 'El servidor confirmó la recepción de las mediciones pendientes.' : 'No hay mediciones pendientes.'); await load()
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'La sincronización quedó pendiente.') }
-    finally { setBusy(false) }
+      if (currentSession.current !== session) return
+      setPending(await pendingMeasurements(session.usuario.id))
+      if (confirmed) setMessage(`${confirmed} ${confirmed === 1 ? 'medición recibida' : 'mediciones recibidas'} por el servidor.`)
+      await load()
+    } catch (cause) {
+      if (currentSession.current === session) setError(cause instanceof Error ? cause.message : 'La sincronización quedó pendiente.')
+    } finally { syncLock.current = false; setSyncing(false) }
+  }
+
+  async function capturePhoto(file: File) {
+    if (!session) return
+    if (!file.type.startsWith('image/')) { setError('Elige un archivo de imagen.'); return }
+    const photo = { id: crypto.randomUUID(), ownerId: session.usuario.id, file, savedAt: new Date().toISOString() }
+    try {
+      await savePhoto(photo)
+      if (currentSession.current !== session) return
+      setPhotos(current => [...current, photo])
+      setPhotoUrl(URL.createObjectURL(file))
+      setMessage('Fotografía guardada en este dispositivo.')
+    } catch { setError('No se pudo guardar la fotografía. Comprueba el espacio disponible e inténtalo de nuevo.') }
   }
 
 
@@ -524,10 +716,16 @@ export default function App() {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo eliminar el punto.') }
   }
 
+  const health = !online ? "offline" : syncing ? "syncing" : backendAvailable === false ? "error"
+    : backendAvailable === null ? "checking" : pending.length > 0 ? "pending" : "ready"
+  const syncStatus = <SyncStatus health={health} pending={pending.length} localPhotos={photos.length}
+    lastSyncAt={lastSyncAt} allowSync={Boolean(session)} onSync={() => void syncPending(true)} />
+
   if (!session) return <main className="auth-screen">
     {updateAvailable && <aside className="feedback update-notice" role="status">Hay una actualización lista. <button type="button" className="text-button" disabled={busy} onClick={applyAvailableUpdate}>Actualizar ahora</button></aside>}
     <section className="auth-art"><img src="/images/aqua-farm-monitoring.jpg" alt="Medici&#243;n de calidad de agua en una granja" /><div className="auth-art-shade"><div className="brand-lockup"><img src="/logo-mark.svg" alt="" /><span className="brand-name">Medici&#243;n de cloro<br />en l&#237;nea</span></div><p className="eyebrow">CONTROL DE CALIDAD DEL AGUA</p><h1>Medici&#243;n de cloro<br />en l&#237;nea</h1><p>Informaci&#243;n confiable para cuidar cada punto de agua.</p></div></section>
     <form className="card auth-card" onSubmit={submitAuth}>
+      {syncStatus}
       <div className="auth-heading"><p className="eyebrow">BIENVENIDO</p><h2>{authMode === 'login' ? 'Inicia sesión' : authMode === 'register' ? 'Crea tu cuenta' : 'Recupera tu acceso'}</h2><p className="muted">Accede a tus granjas y mediciones.</p></div>
       <nav className="tabs" aria-label="Acceso a cuenta"><button type="button" className={authMode === 'login' ? 'selected' : 'quiet'} onClick={() => { setAuthMode('login'); setError('') }}>Ingresar</button></nav>
       {authMode === 'login' && <div className="login-role-choice"><p>Acceso para</p><div role="group" aria-label="Tipo de usuario"><button type="button" className={loginRoleHint === 'ADMINISTRADOR' ? 'role-selected' : ''} onClick={() => setLoginRoleHint('ADMINISTRADOR')}><UserRound size={15}/>Administrador</button><button type="button" className={loginRoleHint === 'SUPERVISOR' ? 'role-selected' : ''} onClick={() => setLoginRoleHint('SUPERVISOR')}><History size={15}/>Supervisor</button><button type="button" className={loginRoleHint === 'OPERARIO' ? 'role-selected' : ''} onClick={() => setLoginRoleHint('OPERARIO')}><MapPinned size={15}/>Operario</button></div><small>El rol y los permisos se validan en el servidor.</small></div>}
@@ -542,13 +740,14 @@ export default function App() {
 
   return <main className="shell" data-section={section} data-theme={theme}>
     {updateAvailable && <aside className="feedback update-notice" role="status">Hay una actualización lista. <button type="button" className="text-button" disabled={busy} onClick={applyAvailableUpdate}>Actualizar ahora</button></aside>}
-    <header className="app-header"><div className="app-title"><img src="/logo-mark.svg" alt="" /><div><p className="eyebrow">MEDICIÓN DE CLORO EN LÍNEA</p><h1>Hola, {(profile?.nombre ?? session.usuario.nombre).split(' ')[0]}</h1><small className="header-context">{session.usuario.rol}{selectedCompanyName ? ' '+String.fromCharCode(183)+' '+selectedCompanyName : ''}{selectedFarmName ? ' '+String.fromCharCode(183)+' '+selectedFarmName : ''}</small></div></div><div className="header-actions"><span className={online ? 'connection-state online' : 'connection-state offline'}><i />{online ? 'Conectado' : 'Sin conexión'}</span><button className="icon-button notification-button" aria-label={`${alertsForSelection.filter(alert => !alert.atendida).length} alertas activas`} onClick={() => { setSection('alertas'); void load() }}><BellIcon/>{alertsForSelection.some(alert => !alert.atendida) && <b className="notification-count">{alertsForSelection.filter(alert => !alert.atendida).length}</b>}</button><button className="icon-button" aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18}/> : <Moon size={18}/>}</button><button className="quiet-button" onClick={() => { sessionStorage.removeItem('session'); setSession(null) }}>Salir</button></div></header>
+    <header className="app-header"><div className="app-title"><img src="/logo-mark.svg" alt="" /><div><p className="eyebrow">MEDICIÓN DE CLORO EN LÍNEA</p><h1>Hola, {(profile?.nombre ?? session.usuario.nombre).split(' ')[0]}</h1><small className="header-context">{session.usuario.rol}{selectedCompanyName ? ' '+String.fromCharCode(183)+' '+selectedCompanyName : ''}{selectedFarmName ? ' '+String.fromCharCode(183)+' '+selectedFarmName : ''}</small></div></div><div className="header-actions"><button className="icon-button notification-button" aria-label={`${alertsForSelection.filter(alert => !alert.atendida).length} alertas activas`} onClick={() => { setSection('alertas'); void load() }}><BellIcon/>{alertsForSelection.some(alert => !alert.atendida) && <b className="notification-count">{alertsForSelection.filter(alert => !alert.atendida).length}</b>}</button><button className="icon-button" aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18}/> : <Moon size={18}/>}</button><button className="quiet-button" onClick={closeSession}>Salir</button></div></header>
+    {syncStatus}
     <div className="page-content">
     <CompanySwitcher companies={companies} farms={farmsForCompany} companyId={companyFilter} farmId={farmFilter} allowAll={session.usuario.rol !== 'OPERARIO'}
       onCompany={id => { setCompanyFilter(id); setFarmFilter('all'); setPointFilter('all') }} onFarm={id => { setFarmFilter(id); setPointFilter('all') }} />
     <RoleWorkspace role={session.usuario.rol} company={companies.find(item => String(item.id) === companyFilter)?.nombre ?? ''}
       farms={farmsForCompany.length} alerts={alertsForSelection.filter(alert => !alert.atendida).length} pending={pending.length}
-      onNavigate={setSection} onSync={() => void syncPending()} />
+      onNavigate={setSection} onSync={() => void syncPending(true)} />
     {ADMIN_ROLES.includes(session.usuario.rol) && <CompanyAdminPanel companies={companies} farms={farms} activeCompanyId={companyFilter} actorRole={session.usuario.rol}
       onSaveCompany={saveCompany} onEditCompany={setEditingCompany} editingCompany={editingCompany}
       onSaveFarm={saveFarm} onEditFarm={setEditingFarm} editingFarm={editingFarm} onSaveWorker={saveWorker}
@@ -558,16 +757,23 @@ export default function App() {
     <MapPanel id="mapa" farms={farmsForCompany.filter(farm => farmFilter === 'all' || farm.id === Number(farmFilter))} />
     <div id="dashboard-filters"><DateRangeFilters farms={farmsForCompany} points={visiblePoints} farmFilter={farmFilter} pointFilter={pointFilter} fromDate={fromDate} toDate={toDate} onFarm={value => { setFarmFilter(value); setPointFilter('all') }} onPoint={setPointFilter} onDates={(from, to) => { setFromDate(from); setToDate(to); setError('') }} onClear={() => { setFromDate(''); setToDate(''); setFarmFilter('all'); setPointFilter('all') }} onError={setError} /></div>
     <section id="dashboard-metrics" className="summary metric-grid"><MetricCard label="Puntos" value={visiblePoints.length.toString()} detail="En tus granjas autorizadas" icon="◉" tone="blue"/><MetricCard label="Mediciones" value={statistics.total.toLocaleString('es-CL')} detail={`${statistics.today} hoy · ${statistics.week} últimos 7 días · ${statistics.month} últimos 30`} icon="▤" tone="teal"/><MetricCard label="Promedio de cloro" value={statistics.average === null ? '—' : `${statistics.average.toFixed(2)} mg/L`} detail="De los datos filtrados" icon="≈" tone="green"/><MetricCard label="Puntos sin lectura hoy" value={pointsWithoutReadingToday.toString()} detail="No equivale a tareas atrasadas: no existe agenda configurada" icon="◷" tone={pointsWithoutReadingToday ? 'red' : 'green'}/><MetricCard label="Alertas abiertas" value={alertsForSelection.filter(alert => !alert.atendida).length.toString()} detail={`${alertsForSelection.filter(alert => alert.atendida).length} resueltas`} icon="!" tone={alertsForSelection.some(alert => !alert.atendida) ? 'red' : 'green'}/></section>
-    {pending.length > 0 && <section className="sync-banner"><span className="sync-symbol">↻</span><span className="sync-copy"><strong>{pending.length} mediciones pendientes</strong><small>La confirmación del servidor se indica por separado del guardado local.</small><span className="pending-status-list">{pending.slice(0, 3).map(item => <small key={item.localId}>{item.status === 'syncing' ? 'Sincronizando' : item.status === 'error' ? `Error (intento ${item.attempts ?? 0})` : 'Pendiente'} · {new Date(item.createdAt).toLocaleString('es-CL')}{item.lastError ? ` · ${item.lastError}` : ''}</small>)}{pending.length > 3 && <small>Y {pending.length - 3} más…</small>}</span></span><button className="secondary-button" disabled={busy || !online} onClick={() => void syncPending()}>{busy ? 'Enviando…' : 'Reintentar sincronización'}</button></section>}
+    {pending.some(item => item.requiresReview) && <section className="card"><h2>Envíos por revisar</h2>{pending.filter(item => item.requiresReview).map(item => <p key={item.localId}>{new Date(item.createdAt).toLocaleString('es-CL')} · {item.lastError}</p>)}</section>}
     <div id="dashboard-analytics" className="analytics-grid"><section className="card trend-panel"><div className="section-head"><div><p className="eyebrow">ANÁLISIS HISTÓRICO</p><h2>Tendencia de cloro</h2></div><span className="panel-note">{filteredMeasurements.length} lecturas</span></div><TrendChart measurements={filteredMeasurements}/><h3 className="chart-subtitle">Lecturas por estado</h3><StatusBars counts={statistics.distribution}/></section><section className="card stats-panel"><div className="section-head"><div><p className="eyebrow">ESTADÍSTICAS</p><h2>Rango y variación</h2></div></div><div className="stat-line"><span>Mínimo</span><strong>{statistics.minimum === null ? '—' : `${statistics.minimum.toFixed(2)} mg/L`}</strong></div><div className="stat-line"><span>Máximo</span><strong>{statistics.maximum === null ? '—' : `${statistics.maximum.toFixed(2)} mg/L`}</strong></div><div className="stat-line"><span>Desviación estándar</span><strong>{statistics.total < 2 ? '—' : `${statistics.deviation.toFixed(3)} mg/L`}</strong></div><div className="stat-line"><span>Dentro del rango normal</span><strong>{statistics.compliance === null ? '—' : `${statistics.compliance}%`}</strong></div><div className="range-bar"><span style={{width:`${statistics.compliance ?? 0}%`}}/></div><p className="muted small-copy">Calculado sobre datos reales y los rangos configurados por punto.</p></section></div>
     <section id="point-grid" className="point-grid" aria-label="Estado de los puntos de medición">{visiblePoints.map(point => { const latest = measurements.filter(item => item.puntoId === point.id).sort((a,b) => b.fechaHora.localeCompare(a.fechaHora))[0]; const value = latest ? Number(latest.nivelCloroMgL) : Number(point.nivelActual); const status = Number.isFinite(value) ? stateFor(value, point) : 'sin-datos'; return <article className="card point-card" key={point.id}><div className="point-card-top"><span className={`status-pill ${status}`}>{status === 'sin-datos' ? 'Sin datos' : statusLabel(status)}</span><small>{point.codigo}</small></div><h3>{point.nombre}</h3><p className="muted">{point.ubicacion || point.galpon || 'Punto de medición'}</p><strong className="point-reading">{Number.isFinite(value) ? `${value.toFixed(3)} mg/L` : '—'}</strong><small className="muted">Rango normal: {point.normalBajo ?? 3}–{point.normalAlto ?? 5} mg/L</small><button className="text-button" onClick={() => { setPointFilter(String(point.id)); setSection('historial') }}>Ver historial →</button></article>})}{visiblePoints.length === 0 && <EmptyState text="No hay puntos disponibles para estos filtros."/>}</section>
     {ADMIN_ROLES.includes(session.usuario.rol) && <section id="points-admin" className="card manager-panel"><details><summary>Administrar puntos de medición</summary><form key={editingPoint?.id ?? 'new-point'} onSubmit={savePoint} className="form-grid"><label>Granja<select name="granjaId" defaultValue={editingPoint?.granjaId ?? farms[0]?.id} required>{farmsForCompany.filter(farm => farmFilter === 'all' || farm.id === Number(farmFilter)).map(farm => <option key={farm.id} value={farm.id}>{farm.nombre}</option>)}</select></label><label>Nombre<input name="nombre" maxLength={100} defaultValue={editingPoint?.nombre} required /></label><label>Código<input name="codigo" maxLength={30} defaultValue={editingPoint?.codigo} required /></label><label>Ubicación<input name="ubicacion" maxLength={150} defaultValue={editingPoint?.ubicacion} /></label><label>Densidad<input name="densidad" maxLength={50} defaultValue={editingPoint?.densidad ?? 'Media'} required /></label><label>Galpón<input name="galpon" maxLength={100} defaultValue={editingPoint?.galpon} required /></label><label>Tipo<input name="tipo" maxLength={50} defaultValue={editingPoint?.tipo} required /></label><div className="thresholds"><label>Crítico bajo<input name="criticoBajo" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.criticoBajo ?? 2} required /></label><label>Normal bajo<input name="normalBajo" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.normalBajo ?? 3} required /></label><label>Normal alto<input name="normalAlto" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.normalAlto ?? 5} required /></label><label>Crítico alto<input name="criticoAlto" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.criticoAlto ?? 6} required /></label></div><div className="form-actions"><button className="primary-button">{editingPoint ? 'Actualizar punto' : 'Crear punto'}</button>{editingPoint && <button type="button" className="secondary-button" onClick={() => setEditingPoint(null)}>Cancelar</button>}</div></form><div className="managed-list">{visiblePoints.map(point => <article className="managed-row" key={point.id}><span><strong>{point.codigo} · {point.nombre}</strong><small>{point.galpon} · {point.tipo}</small></span><button className="text-button" onClick={() => setEditingPoint(point)}>Editar</button><button className="danger-button" onClick={() => void deletePoint(point.id)}>Eliminar</button></article>)}</div></details></section>}
-    {pending.length > 0 && <section id="sync" className="card sync"><span>{pending.length} lecturas pendientes de sincronizar</span><button className="secondary-button" disabled={busy || !online} onClick={() => void syncPending()}>Sincronizar ahora</button></section>}
     <section id="mediciones" className="card form-panel"><div className="section-head"><div><p className="eyebrow">REGISTRO EN TERRENO</p><h2>{editing ? 'Editar medición' : 'Nueva medición'}</h2><p className="muted small-copy">Responsable asignado por la sesión autenticada.</p></div></div><form key={editing?.id ?? 'new'} onSubmit={saveMeasurement} className="form-grid"><label>Granja y punto<select name="puntoId" required defaultValue={editing?.puntoId ?? (pointFilter !== 'all' ? pointFilter : visiblePoints[0]?.id)} onChange={event => setMeasurementPointId(event.target.value)}>{visiblePoints.map(point => <option key={point.id} value={point.id}>{farms.find(farm => farm.id === point.granjaId)?.nombre ?? `Granja ${point.granjaId}`} · {point.codigo} · {point.nombre}</option>)}</select></label><label>Tipo de cloro<select name="tipoCloro" defaultValue="CLORO_LIBRE"><option value="CLORO_LIBRE">Cloro libre</option><option value="CLORO_TOTAL">Cloro total</option></select></label><label>Cloro libre (mg/L)<input name="nivel" type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?" minLength={1} maxLength={7} value={measurementLevel} onChange={event => setMeasurementLevel(event.target.value)} placeholder="Ej.: 3,25" required /></label><MeasurementRangeIndicator point={measurementPoint} value={parsedMeasurementLevel} status={liveMeasurementStatus}/><label>Temperatura del agua (°C)<input name="temperaturaAguaC" type="number" inputMode="decimal" min="-10" max="100" step="0.01" /></label><label>Temperatura ambiental (°C)<input name="temperaturaAmbienteC" type="number" inputMode="decimal" min="-70" max="80" step="0.01" /></label><label>Humedad ambiental (%)<input name="humedadPorcentaje" type="number" inputMode="decimal" min="0" max="100" step="0.01" /></label><label>Instrumento utilizado<input name="instrumento" maxLength={120} autoComplete="off" /></label><label>Método de medición<input name="metodo" maxLength={120} /></label><label className="full-field">Observaciones<textarea name="observaciones" maxLength={1000} rows={3} /></label><div className="gps-capture full-field"><button type="button" className="secondary-button" onClick={captureMeasurementGps}>⌖ Obtener ubicación GPS</button>{measurementGps && <strong>Lat. {measurementGps.latitud.toFixed(6)} · Lon. {measurementGps.longitud.toFixed(6)} · ±{Math.round(measurementGps.precisionGpsMetros)} m</strong>}<p className="muted small-copy" role="status">{gpsMessage || 'La ubicación solo se solicita al pulsar el botón. Puedes guardar sin GPS.'}</p></div><p className="field-hint">Validación de ingreso: 0 a 20 mg/L. Temperatura y humedad se ingresan manualmente; el clima externo no se mezcla con estas lecturas.</p><div className="form-actions"><button className="primary-button" disabled={busy || visiblePoints.length === 0}>{busy ? <><span className="spinner"/> Guardando…</> : editing ? 'Guardar cambios' : 'Guardar y enviar medición'}</button>{editing && <button type="button" className="secondary-button" onClick={() => setEditing(null)}>Cancelar edición</button>}</div></form></section>
     <section id="historial" className="card history-panel"><div className="section-head"><div><p className="eyebrow">DATOS REGISTRADOS</p><h2>Historial de mediciones</h2></div><div className="form-actions"><button className="text-button" onClick={() => void load()}>Actualizar</button><button className="secondary-button" disabled={!filteredMeasurements.length} onClick={() => exportMeasurementsCsv(filteredMeasurements, points)}>Exportar CSV</button></div></div><DateRangeFilters farms={farmsForCompany} points={visiblePoints} farmFilter={farmFilter} pointFilter={pointFilter} fromDate={fromDate} toDate={toDate} onFarm={value => { setFarmFilter(value); setPointFilter('all') }} onPoint={setPointFilter} onDates={(from, to) => { setFromDate(from); setToDate(to); setError('') }} onClear={() => { setFromDate(''); setToDate(''); setFarmFilter('all'); setPointFilter('all') }} onError={setError}/><TrendChart measurements={filteredMeasurements}/>{filteredMeasurements.slice(0, 100).map(item => { const point = points.find(candidate => candidate.id === item.puntoId); const status = stateFor(Number(item.nivelCloroMgL), point); return <article className="row history-row" key={item.id}><span className={`status-dot ${status}`} /><div><strong>{point?.codigo ?? `Punto ${item.puntoId}`} · {point?.nombre ?? 'Punto'}</strong><small>{item.fechaHora ? new Date(item.fechaHora).toLocaleString('es-CL') : 'Sin fecha'}</small></div><b>{Number(item.nivelCloroMgL).toFixed(3)} mg/L</b><span className={`status-pill ${status}`}>{statusLabel(status)}</span>{statistics.anomalyIds.has(item.id) && <span className="anomaly-tag">Posible anomalía</span>}{['OPERARIO','SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="text-button" onClick={() => { setEditing(item); setMeasurementPointId(String(item.puntoId)); setMeasurementLevel(String(item.nivelCloroMgL)); setSection('mediciones') }}>Editar</button>}{ADMIN_ROLES.includes(session.usuario.rol) && <button className="danger-button" onClick={() => void deleteMeasurement(item.id)}>Eliminar</button>}</article>})}{filteredMeasurements.length === 0 && <EmptyState text="No hay mediciones para mostrar con estos filtros."/>}{statistics.total > 0 && statistics.total < 8 && <p className="muted small-copy">La detección estadística de posibles anomalías se habilita desde 8 mediciones.</p>}</section>
     <section id="alertas" className="card alert-panel"><div className="section-head"><div><p className="eyebrow">SEGUIMIENTO</p><h2>Centro de alertas</h2><p className="muted small-copy">Leer una alerta no la cierra; solo supervisión puede resolverla tras acción correctiva y lectura normal.</p></div><div className="alert-tools"><label>Mostrar<select aria-label="Filtrar alertas" value={alertFilter} onChange={event => setAlertFilter(event.target.value as 'active' | 'resolved' | 'all')}><option value="active">Activas ({alertsForSelection.filter(alert => !alert.atendida).length})</option><option value="resolved">Resueltas ({alertsForSelection.filter(alert => alert.atendida).length})</option><option value="all">Todas ({alertsForSelection.length})</option></select></label><button className="secondary-button" onClick={() => void enableNotifications()}>Activar avisos locales</button></div></div>{alertsForSelection.length === 0 && <EmptyState text="Sin alertas para esta granja."/>}{alertsForSelection.length > 0 && visibleAlerts.length === 0 && <EmptyState text="No hay alertas en esta categoría."/>}{visibleAlerts.map(alert => <article className={`alert-row ${alert.atendida ? 'resolved' : 'active'}`} key={alert.id}><span className="alert-mark">{alert.atendida ? '✓' : '!'}</span><div className="alert-body"><strong>{alert.puntoNombre} · {alert.atendida ? 'Cerrada / resuelta' : `Activa · ${alert.estado}`}</strong><small>{Number(alert.nivelCloro).toFixed(3)} mg/L · {new Date(alert.fechaHora).toLocaleString('es-CL')}</small>{alert.cerradaPor && <small>Resuelta por {alert.cerradaPor}</small>}<div className="form-actions">{!alert.tieneAccion && ['SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="text-button" onClick={() => void addCorrectiveAction(alert.id)}>Registrar acción correctiva</button>}{!alert.atendida && ['SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="primary-button" onClick={() => void closeAlert(alert.id)}>Cerrar alerta (requiere lectura normal)</button>}</div></div></article>)}</section>
     <section id="perfil" className="card profile-panel"><div className="section-head"><div><p className="eyebrow">CUENTA</p><h2>Mi perfil</h2></div><span className="role-badge">{session.usuario.rol}</span></div><form key={profile ? `${profile.nombre}-${profile.direccion}` : 'profile-loading'} onSubmit={saveProfile} className="form-grid"><label>Nombre<input name="nombre" defaultValue={profile?.nombre ?? session.usuario.nombre} maxLength={120} required /></label><label>Correo<input value={profile?.correo ?? session.usuario.correo} readOnly /></label><label>Dirección<input name="direccion" defaultValue={profile?.direccion ?? ''} maxLength={180} required /></label><button className="primary-button">Guardar perfil</button></form><hr/><button className="theme-setting" onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}><span><strong>Apariencia</strong><small>Preferencia guardada en este dispositivo</small></span><span className="theme-switch">{theme === 'dark' ? 'Modo oscuro ☾' : 'Modo claro ☼'}</span></button></section>
-    <section id="foto" className="card photo-panel"><h2>Cámara y galería</h2><label className="file-picker">Tomar foto o elegir desde Fotos<input type="file" accept="image/*" capture="environment" onChange={event => { const file=event.target.files?.[0];if(photoUrl)URL.revokeObjectURL(photoUrl);setPhotoUrl(file?URL.createObjectURL(file):'') }} /></label>{photoUrl && <img className="photo" src={photoUrl} alt="Vista previa local" />}<p className="muted small-copy">La foto se previsualiza en este dispositivo. El backend todavía no ofrece una ruta de carga.</p></section>
+    <section id="foto" className="card photo-panel">
+      <h2>Cámara y galería</h2>
+      <label className="file-picker">Tomar foto o elegir desde Fotos<input type="file" accept="image/*" capture="environment" onChange={event => { const file = event.target.files?.[0]; if (file) void capturePhoto(file); event.target.value = "" }} /></label>
+      {photos.length > 1 && <label>Fotografías guardadas <select defaultValue="" onChange={event => { const photo = photos.find(item => item.id === event.target.value); if (photo) setPhotoUrl(URL.createObjectURL(photo.file)) }}>
+        <option value="" disabled>Selecciona una fotografía</option>{photos.map(photo => <option key={photo.id} value={photo.id}>{new Date(photo.savedAt).toLocaleString("es-CL")} · {photo.file.name}</option>)}
+      </select></label>}
+      {photoUrl && <img className="photo" src={photoUrl} alt="Fotografía guardada en el dispositivo" />}
+      <p className="muted small-copy">Las fotografías se conservan en este dispositivo.</p>
+    </section>
     <section id="clima" className="card weather-panel"><div className="section-head"><div><p className="eyebrow">CONDICIONES EXTERNAS</p><h2>Clima de la granja</h2></div><span className="weather-icon">☀</span></div><Weather /></section>
     <p className="muted foot">Rol {session.usuario.rol}. Las lecturas pendientes permanecen en IndexedDB. El historial guardado en caché es de solo lectura sin conexión.</p>
     </div>
