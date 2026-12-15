@@ -31,3 +31,6 @@ que imprime el servidor y cómo recuperar las credenciales ficticias.
 ## Alcance que sigue pendiente
 
 La prueba anterior es de navegador automatizado en una ventana móvil, no una prueba física nueva en iPhone, Android o tablet. El perfil actual no permite a cada usuario cambiar correo, contraseña, teléfono, foto ni preferencias de notificación. La PWA conserva fotos localmente, pero no ofrece reemplazo ni eliminación sincronizada; no se identificó ni eliminó ninguna foto del iPhone. Los destinatarios no se guardan en un directorio configurable y SMTP/WhatsApp Business no están integrados. Tampoco se probaron Duoc UC, Wi-Fi distinto ni Compartir Internet desde iPhone, ni se generó QR dinámico. El APK mantiene la URL del Wi-Fi actual. Estas funciones no deben marcarse como finalizadas.
+
+
+**Cambio de IP:** la API PWA ahora usa el mismo origen HTTPS, pero IndexedDB está aislada por origen del navegador. Una dirección IP nueva crea otro origen y no muestra los pendientes guardados bajo la IP anterior. No cambiar de URL con registros pendientes; mantener cero pendientes antes de cambiar la red. La migración entre orígenes no está implementada ni probada.

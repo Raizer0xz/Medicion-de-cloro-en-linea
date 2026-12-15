@@ -110,3 +110,6 @@ El cierre técnico **no está completo**. Bloquean el cierre: confirmar el corre
 ## Actualización de evidencia (15-12-2026)
 
 Se mantienen los 13 indicadores en estado parcial/pendiente hasta la defensa individual. Hoy se verificaron 21 pruebas unitarias Android aprobadas; 22 pruebas Maven/H2 aprobadas y JaCoCo de backend con 723 de 791 líneas cubiertas (91,40 %); compilación de producción PWA y prueba automatizada Chrome móvil de guardado offline y sincronización; y APK Wi-Fi firmado con v2 verificada. La tarea instrumentada se intentó, pero no ejecutó casos porque `emulator-5556` no entregó propiedades y Gradle lo clasificó con nivel API desconocido. No se verificaron datos móviles, Wi-Fi Duoc UC, tablet física, correo/WhatsApp automático, cambios de perfil ni administración remota de fotografías. El servicio no está disponible con el computador apagado.
+
+
+Cambio de red: la PWA resuelve la API en el mismo origen HTTPS, pero IndexedDB no migra entre IPs. El cambio de dirección con pendientes sigue siendo un bloqueo y debe declararse en la defensa.

@@ -50,3 +50,5 @@ No crear tarjetas retrospectivas con fechas o capturas inventadas. Las pruebas f
 - Backend: `mvnw.cmd -B -o verify`, 22 pruebas aprobadas; JaCoCo 723/791 líneas (91,40 %), umbral cumplido.
 - Android: 21/21 unitarias aprobadas. Instrumentadas no ejecutadas: ADB agotó el tiempo consultando `emulator-5556` y Gradle obtuvo API desconocida.
 - APK Wi-Fi actual: firma v2 verificada, paquete separado `com.example.medicindecloroenlnea.omar.wifi`, SHA-256 `7B27C83D406C2DCF99F17EC5D5AB17C7CC3CF269D19F5C67174113E57585F4DC`. URL local actual `https://192.168.1.19:18443/MedicionCloro-WiFi.apk`. La aplicación Android conserva esta dirección al compilarse.
+
+- Limitación de cambio de red para asociar a la tarjeta existente de sincronización: API PWA del mismo origen HTTPS, pero la cola IndexedDB queda ligada al origen/IP. No se conserva automáticamente al abrir otra IP; la migración de pendientes y el QR dinámico siguen pendientes. Ver el registro actualizado en `docs/resultados-wifi-eft.md`.
