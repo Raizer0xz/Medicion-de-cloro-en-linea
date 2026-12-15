@@ -6,19 +6,21 @@ import 'leaflet/dist/leaflet.css'
 import packageInfo from '../package.json'
 import DateRangeFilters from './DateRangeFilters'
 import SharePanel from './SharePanel'
+import ShareAccessPanel from './ShareAccessPanel'
 
 type Point = { id: number; granjaId: number; nombre: string; codigo: string; ubicacion?: string; densidad: string; galpon: string; tipo: string; criticoBajo?: number; normalBajo?: number; normalAlto?: number; criticoAlto?: number; nivelActual?: number }
 type Measurement = { id: number; puntoId: number; nivelCloroMgL: number; fechaHora: string }
 type Alert = { id: number; puntoId: number; puntoNombre: string; nivelCloro: number; estado: string; fechaHora: string; atendida: boolean; cerradaPor?: string; tieneAccion: boolean }
 type Farm = { id: number; nombre: string; empresaId?: number; empresaNombre?: string; logoUrl?: string | null; ubicacion?: string | null; latitud?: number | null; longitud?: number | null }
 type Company = { id: number; nombre: string; logoUrl?: string | null; ubicacion?: string | null; latitud?: number | null; longitud?: number | null }
-type User = { id: number; nombre: string; correo: string; direccion: string; rol: string; granjasIds: number[] }
+type User = { id: number; nombre: string; correo: string; direccion: string; telefono?: string | null; fotoPerfilDisponible?: boolean; rol: string; granjasIds: number[] }
 type ManagedUser = { id: number; nombre: string; correo: string; direccion: string; rol: string; granjas: Farm[] }
 type Session = { token: string; usuario: User }
 type MeasurementPayload = { puntoId: number; nivelCloroMgL: number; fechaHora: string; tipoCloro?: string; temperaturaAguaC?: number; temperaturaAmbienteC?: number; humedadPorcentaje?: number; latitud?: number; longitud?: number; precisionGpsMetros?: number; instrumento?: string; metodo?: string; observaciones?: string }
 type OfflineMeasurement = { localId: string; ownerId: number; payload: MeasurementPayload; createdAt: string; status?: 'pending' | 'syncing' | 'error'; lastError?: string; requiresReview?: boolean }
 type CachedSnapshot = { companies?: Company[]; farms?: Farm[]; profile?: User; points: Point[]; measurements: Measurement[]; alerts: Alert[] }
 type LocalPhoto = { id: string; ownerId: number; farmId?: number; file: File; savedAt: string }
+type OfflineBackup = { format: 'cloro-offline-v1'; ownerId: number; exportedAt: string; measurements: OfflineMeasurement[]; photos: Array<Omit<LocalPhoto, 'file'> & { fileName: string; fileType: string; fileLastModified: number; fileBase64: string }> }
 type AuthMode = 'login' | 'register' | 'recover'
 type Section = 'inicio' | 'mediciones' | 'mapa' | 'historial' | 'alertas' | 'perfil'
 type ChlorineState = 'normal' | 'advertencia' | 'critico'
@@ -164,6 +166,89 @@ async function savePhoto(photo: LocalPhoto): Promise<void> {
   })
 }
 
+async function replacePhoto(photo: LocalPhoto): Promise<void> {
+  const db = await openOfflineDb()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('local-photos', 'readwrite')
+    transaction.objectStore('local-photos').put(photo)
+    transaction.oncomplete = () => { db.close(); resolve() }
+    transaction.onerror = () => { db.close(); reject(transaction.error) }
+  })
+}
+
+async function removePhoto(id: string): Promise<void> {
+  const db = await openOfflineDb()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('local-photos', 'readwrite')
+    transaction.objectStore('local-photos').delete(id)
+    transaction.oncomplete = () => { db.close(); resolve() }
+    transaction.onerror = () => { db.close(); reject(transaction.error) }
+  })
+}
+
+function readPhotoBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+async function exportOfflineBackup(ownerId: number): Promise<void> {
+  const [measurements, photos] = await Promise.all([pendingMeasurements(ownerId), userPhotos(ownerId)])
+  const backup: OfflineBackup = {
+    format: 'cloro-offline-v1', ownerId, exportedAt: new Date().toISOString(),
+    measurements: measurements.filter(item => item.status !== 'syncing'),
+    photos: await Promise.all(photos.map(async photo => ({
+      id: photo.id, ownerId: photo.ownerId, farmId: photo.farmId, savedAt: photo.savedAt,
+      fileName: photo.file.name, fileType: photo.file.type, fileLastModified: photo.file.lastModified,
+      fileBase64: await readPhotoBase64(photo.file),
+    }))),
+  }
+  const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' })
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = `cloro-pendientes-${ownerId}-${new Date().toISOString().slice(0, 10)}.json`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+async function importOfflineBackup(file: File, ownerId: number): Promise<{ measurements: number; photos: number; skipped: number }> {
+  if (file.size > 100 * 1024 * 1024) throw new Error('La copia supera el límite seguro de 100 MB.')
+  const backup = JSON.parse(await file.text()) as OfflineBackup
+  if (backup.format !== 'cloro-offline-v1' || backup.ownerId !== ownerId || !Array.isArray(backup.measurements) || !Array.isArray(backup.photos)) {
+    throw new Error('La copia no corresponde al formato o a la cuenta actualmente iniciada.')
+  }
+  if (backup.measurements.some(item => item.ownerId !== ownerId || typeof item.localId !== 'string' || !item.payload) ||
+      backup.photos.some(photo => photo.ownerId !== ownerId || typeof photo.id !== 'string' || typeof photo.fileBase64 !== 'string')) {
+    throw new Error('La copia contiene registros con propietario o formato no válido.')
+  }
+  const [existingMeasurements, existingPhotos] = await Promise.all([pendingMeasurements(ownerId), userPhotos(ownerId)])
+  const measurementIds = new Set(existingMeasurements.map(item => item.localId))
+  const photoIds = new Set(existingPhotos.map(item => item.id))
+  const newMeasurements = backup.measurements.filter(item => !measurementIds.has(item.localId))
+  const newPhotos = backup.photos.filter(item => !photoIds.has(item.id)).map(photo => {
+    const decoded = atob(photo.fileBase64)
+    const bytes = new Uint8Array(decoded.length)
+    for (let index = 0; index < decoded.length; index++) bytes[index] = decoded.charCodeAt(index)
+    return { id: photo.id, ownerId, farmId: photo.farmId, savedAt: photo.savedAt,
+      file: new File([bytes], photo.fileName, { type: photo.fileType, lastModified: photo.fileLastModified }) }
+  })
+  const db = await openOfflineDb()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['pending-measurements', 'local-photos'], 'readwrite')
+    const measurementStore = transaction.objectStore('pending-measurements')
+    const photoStore = transaction.objectStore('local-photos')
+    newMeasurements.forEach(item => measurementStore.add({ ...item, status: 'pending' }))
+    newPhotos.forEach(photo => photoStore.add(photo))
+    transaction.oncomplete = () => { db.close(); resolve({ measurements: newMeasurements.length, photos: newPhotos.length,
+      skipped: backup.measurements.length + backup.photos.length - newMeasurements.length - newPhotos.length }) }
+    transaction.onabort = () => { db.close(); reject(transaction.error ?? new Error('No se pudo completar la importación.')) }
+    transaction.onerror = () => { db.close(); reject(transaction.error ?? new Error('No se pudo completar la importación.')) }
+  })
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => {
     try {
@@ -200,6 +285,8 @@ export default function App() {
   const [editingCompany, setEditingCompany] = useState<Company | null>(null)
   const [editingFarm, setEditingFarm] = useState<Farm | null>(null)
   const [photoUrl, setPhotoUrl] = useState('')
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState('')
+  const [selectedPhotoId, setSelectedPhotoId] = useState('')
   const [measurementGps, setMeasurementGps] = useState<{ latitud: number; longitud: number; precisionGpsMetros: number } | null>(null)
   const [gpsMessage, setGpsMessage] = useState('')
   const [measurementLevel, setMeasurementLevel] = useState('')
@@ -237,6 +324,18 @@ export default function App() {
   }
 
   useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl) }, [photoUrl])
+
+  useEffect(() => {
+    let active = true
+    let url = ''
+    if (session && profile?.fotoPerfilDisponible) {
+      void fetch(`${API}/api/v1/usuarios/perfil/foto`, { headers: { Authorization: `Bearer ${session.token}` }, cache: 'no-store' })
+        .then(response => response.ok ? response.blob() : Promise.reject(new Error('Foto de perfil no disponible.')))
+        .then(blob => { if (active) { url = URL.createObjectURL(blob); setProfilePhotoUrl(url) } })
+        .catch(() => { if (active) setProfilePhotoUrl('') })
+    } else setProfilePhotoUrl('')
+    return () => { active = false; if (url) URL.revokeObjectURL(url) }
+  }, [session?.token, profile?.fotoPerfilDisponible])
 
   const farmsForCompany = useMemo(() => farms.filter(farm => companyFilter === 'all' || farm.empresaId === Number(companyFilter)), [farms, companyFilter])
   useEffect(() => {
@@ -616,9 +715,56 @@ export default function App() {
       await savePhoto(photo)
       if (currentSession.current !== session) return
       setPhotos(current => [...current, photo])
+      setSelectedPhotoId(photo.id)
       setPhotoUrl(URL.createObjectURL(file))
       setMessage('Fotografía guardada en este dispositivo.')
     } catch { setError('No se pudo guardar la fotografía. Comprueba el espacio disponible e inténtalo de nuevo.') }
+  }
+
+  async function replaceSelectedPhoto(file?: File) {
+    if (!session || !selectedPhotoId || !file) return
+    if (!file.type.startsWith('image/')) { setError('Elige un archivo de imagen.'); return }
+    const current = photos.find(photo => photo.id === selectedPhotoId && photo.ownerId === session.usuario.id)
+    if (!current) { setError('Selecciona primero una fotografía tuya.'); return }
+    const updated = { ...current, file, savedAt: new Date().toISOString() }
+    try {
+      await replacePhoto(updated)
+      setPhotos(items => items.map(photo => photo.id === updated.id ? updated : photo))
+      setPhotoUrl(URL.createObjectURL(file))
+      setMessage('Fotografía reemplazada en este dispositivo.')
+    } catch { setError('No se pudo reemplazar la fotografía local.') }
+  }
+
+  async function deleteSelectedPhoto() {
+    if (!session || !selectedPhotoId) return
+    const photo = photos.find(item => item.id === selectedPhotoId && item.ownerId === session.usuario.id)
+    if (!photo || !window.confirm(`Eliminar solo esta fotografía local (${new Date(photo.savedAt).toLocaleString('es-CL')})? La medición y el respaldo del origen no se borrarán.`)) return
+    try {
+      await removePhoto(photo.id)
+      setPhotos(items => items.filter(item => item.id !== photo.id))
+      setSelectedPhotoId('')
+      setPhotoUrl('')
+      setMessage('Fotografía local eliminada. Las mediciones se conservaron.')
+    } catch { setError('No se pudo eliminar la fotografía local.') }
+  }
+
+  async function downloadOfflineBackup() {
+    if (!session) return
+    try {
+      await exportOfflineBackup(session.usuario.id)
+      setMessage('Copia privada descargada. Los pendientes siguen guardados en este dispositivo.')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo preparar la copia local.') }
+  }
+
+  async function restoreOfflineBackup(file?: File) {
+    if (!session || !file) return
+    try {
+      const imported = await importOfflineBackup(file, session.usuario.id)
+      setPending(await pendingMeasurements(session.usuario.id))
+      setPhotos(await userPhotos(session.usuario.id))
+      setMessage(`Copia importada: ${imported.measurements} mediciones y ${imported.photos} fotos nuevas. ${imported.skipped} duplicadas se omitieron. La copia del origen permanece intacta.`)
+      if (imported.measurements) void syncPending()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo importar la copia local.') }
   }
 
 
@@ -653,8 +799,65 @@ export default function App() {
 
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget)
-    try { setProfile(await request<User>('/api/v1/usuarios/perfil', { method: 'PUT', body: JSON.stringify({ nombre: data.get('nombre'), direccion: data.get('direccion') }) })); setMessage('Perfil actualizado.') }
+    try { setProfile(await request<User>('/api/v1/usuarios/perfil', { method: 'PUT', body: JSON.stringify({ nombre: data.get('nombre'), direccion: data.get('direccion'), telefono: data.has('telefono') ? data.get('telefono') : profile?.telefono ?? null }) })); setMessage('Perfil actualizado.') }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo guardar el perfil.') }
+  }
+
+  async function saveContactPhone(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!session) return
+    const data = new FormData(event.currentTarget)
+    try {
+      const updated = await request<User>('/api/v1/usuarios/perfil', { method: 'PUT', body: JSON.stringify({
+        nombre: profile?.nombre ?? session.usuario.nombre, direccion: profile?.direccion ?? session.usuario.direccion,
+        telefono: String(data.get('telefono') ?? '').trim() || null,
+      }) })
+      setProfile(updated); setMessage('Teléfono actualizado en tu cuenta.')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo actualizar el teléfono.') }
+  }
+
+  async function uploadProfilePhoto(file?: File) {
+    if (!session || !file) return
+    if (!file.type.startsWith('image/')) { setError('Elige una fotografía de perfil.'); return }
+    const body = new FormData(); body.append('archivo', file)
+    try {
+      const response = await fetch(`${API}/api/v1/usuarios/perfil/foto`, { method: 'PUT', headers: { Authorization: `Bearer ${session.token}` }, body })
+      if (!response.ok) throw new Error((await response.text()) || 'El servidor no aceptó la foto.')
+      setProfile(current => current ? { ...current, fotoPerfilDisponible: true } : current)
+      setMessage('Fotografía de perfil guardada para tu cuenta.')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo guardar la foto de perfil.') }
+  }
+
+  async function deleteProfilePhoto() {
+    if (!session || !profile?.fotoPerfilDisponible || !window.confirm('¿Eliminar solo la fotografía de perfil? No se eliminarán tus mediciones.')) return
+    try {
+      await request('/api/v1/usuarios/perfil/foto', { method: 'DELETE' })
+      setProfile(current => current ? { ...current, fotoPerfilDisponible: false } : current)
+      setMessage('Fotografía de perfil eliminada.')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo eliminar la foto de perfil.') }
+  }
+
+  async function saveCredentials(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const currentPassword = String(data.get('claveActual') ?? '')
+    const newEmail = String(data.get('correoNuevo') ?? '').trim()
+    const newPassword = String(data.get('claveNueva') ?? '')
+    if (!newEmail && !newPassword) { setError('Ingresa un correo o una contraseña nueva.'); return }
+    if (newPassword !== String(data.get('confirmarClave') ?? '')) { setError('Las contraseñas nuevas no coinciden.'); return }
+    if (newPassword && new TextEncoder().encode(newPassword).length > 72) { setError('La contraseña supera el límite seguro de 72 bytes.'); return }
+    setBusy(true); setError(''); setMessage('')
+    try {
+      const renewed = await request<Session>('/api/v1/usuarios/perfil/credenciales', {
+        method: 'PUT', body: JSON.stringify({ claveActual: currentPassword, correoNuevo: newEmail || null, claveNueva: newPassword || null }),
+      })
+      if (!renewed.token || !renewed.usuario?.id || sessionExpiry(renewed.token) <= Date.now()) throw new Error('El servidor no entregó la sesión renovada.')
+      sessionStorage.setItem('session', JSON.stringify(renewed)); currentSession.current = renewed; setSession(renewed); setProfile(renewed.usuario)
+      if (rememberEmail && newEmail) { localStorage.setItem('cloro-remembered-email', newEmail); setRememberedEmail(newEmail) }
+      form.reset(); setMessage('Correo o contraseña actualizados. La sesión anterior quedó cerrada.')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudieron actualizar las credenciales.') }
+    finally { setBusy(false) }
   }
 
   async function savePoint(event: React.FormEvent<HTMLFormElement>) {
@@ -777,16 +980,20 @@ export default function App() {
     {ADMIN_ROLES.includes(session.usuario.rol) && <section id="points-admin" className="card manager-panel"><details><summary>Administrar puntos de medición</summary><form key={editingPoint?.id ?? 'new-point'} onSubmit={savePoint} className="form-grid"><label>Granja<select name="granjaId" defaultValue={editingPoint?.granjaId ?? farms[0]?.id} required>{farmsForCompany.filter(farm => farmFilter === 'all' || farm.id === Number(farmFilter)).map(farm => <option key={farm.id} value={farm.id}>{farm.nombre}</option>)}</select></label><label>Nombre<input name="nombre" maxLength={100} defaultValue={editingPoint?.nombre} required /></label><label>Código<input name="codigo" maxLength={30} defaultValue={editingPoint?.codigo} required /></label><label>Ubicación<input name="ubicacion" maxLength={150} defaultValue={editingPoint?.ubicacion} /></label><label>Densidad<input name="densidad" maxLength={50} defaultValue={editingPoint?.densidad ?? 'Media'} required /></label><label>Galpón<input name="galpon" maxLength={100} defaultValue={editingPoint?.galpon} required /></label><label>Tipo<input name="tipo" maxLength={50} defaultValue={editingPoint?.tipo} required /></label><div className="thresholds"><label>Crítico bajo<input name="criticoBajo" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.criticoBajo ?? 2} required /></label><label>Normal bajo<input name="normalBajo" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.normalBajo ?? 3} required /></label><label>Normal alto<input name="normalAlto" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.normalAlto ?? 5} required /></label><label>Crítico alto<input name="criticoAlto" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.criticoAlto ?? 6} required /></label></div><div className="form-actions"><button className="primary-button">{editingPoint ? 'Actualizar punto' : 'Crear punto'}</button>{editingPoint && <button type="button" className="secondary-button" onClick={() => setEditingPoint(null)}>Cancelar</button>}</div></form><div className="managed-list">{visiblePoints.map(point => <article className="managed-row" key={point.id}><span><strong>{point.codigo} · {point.nombre}</strong><small>{point.galpon} · {point.tipo}</small></span><button className="text-button" onClick={() => setEditingPoint(point)}>Editar</button><button className="danger-button" onClick={() => void deletePoint(point.id)}>Eliminar</button></article>)}</div></details></section>}
     <section id="mediciones" className="card form-panel"><div className="section-head"><div><p className="eyebrow">REGISTRO EN TERRENO</p><h2>{editing ? 'Editar medición' : 'Nueva medición'}</h2><p className="muted small-copy">Responsable asignado por la sesión autenticada.</p></div></div><form key={editing?.id ?? 'new'} onSubmit={saveMeasurement} className="form-grid"><label>Granja y punto<select name="puntoId" required defaultValue={editing?.puntoId ?? (pointFilter !== 'all' ? pointFilter : visiblePoints[0]?.id)} onChange={event => setMeasurementPointId(event.target.value)}>{visiblePoints.map(point => <option key={point.id} value={point.id}>{farms.find(farm => farm.id === point.granjaId)?.nombre ?? `Granja ${point.granjaId}`} · {point.codigo} · {point.nombre}</option>)}</select></label><label>Tipo de cloro<select name="tipoCloro" defaultValue="CLORO_LIBRE"><option value="CLORO_LIBRE">Cloro libre</option><option value="CLORO_TOTAL">Cloro total</option></select></label><label>Cloro libre (mg/L)<input name="nivel" type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?" minLength={1} maxLength={7} value={measurementLevel} onChange={event => setMeasurementLevel(event.target.value)} placeholder="Ej.: 3,25" required /></label><MeasurementRangeIndicator point={measurementPoint} value={parsedMeasurementLevel} status={liveMeasurementStatus}/><details className="full-field optional-measurement-fields"><summary>Datos complementarios</summary><div className="optional-measurement-grid"><label>Temperatura del agua (°C)<input name="temperaturaAguaC" type="number" inputMode="decimal" min="-10" max="100" step="0.01" /></label><label>Temperatura ambiental (°C)<input name="temperaturaAmbienteC" type="number" inputMode="decimal" min="-70" max="80" step="0.01" /></label><label>Humedad ambiental (%)<input name="humedadPorcentaje" type="number" inputMode="decimal" min="0" max="100" step="0.01" /></label><label>Instrumento utilizado<input name="instrumento" maxLength={120} autoComplete="off" /></label><label>Método de medición<input name="metodo" maxLength={120} /></label><label className="full-field">Observaciones<textarea name="observaciones" maxLength={1000} rows={3} /></label><div className="gps-capture full-field"><button type="button" className="secondary-button" onClick={captureMeasurementGps}>⌖ Obtener ubicación GPS</button>{measurementGps && <strong>Lat. {measurementGps.latitud.toFixed(6)} · Lon. {measurementGps.longitud.toFixed(6)} · ±{Math.round(measurementGps.precisionGpsMetros)} m</strong>}<p className="muted small-copy" role="status">{gpsMessage || 'La ubicación solo se solicita al pulsar el botón. Puedes guardar sin GPS.'}</p></div></div></details><p className="field-hint">Validación de ingreso: 0 a 20 mg/L. Temperatura y humedad se ingresan manualmente; el clima externo no se mezcla con estas lecturas.</p><div className="form-actions"><button className="primary-button" disabled={busy || visiblePoints.length === 0}>{busy ? <><span className="spinner"/> Guardando…</> : editing ? 'Guardar cambios' : 'Guardar y enviar medición'}</button>{editing && <button type="button" className="secondary-button" onClick={() => setEditing(null)}>Cancelar edición</button>}</div></form></section>
     <section id="historial" className="card history-panel"><div className="section-head"><div><p className="eyebrow">DATOS REGISTRADOS</p><h2>Historial de mediciones</h2></div><div className="form-actions"><button className="text-button" onClick={() => void load()}>Actualizar</button><button className="secondary-button" disabled={!filteredMeasurements.length} onClick={() => exportMeasurementsCsv(filteredMeasurements, points)}>Exportar CSV</button></div></div><DateRangeFilters farms={farmsForCompany} points={visiblePoints} farmFilter={farmFilter} pointFilter={pointFilter} fromDate={fromDate} toDate={toDate} onFarm={value => { setFarmFilter(value); setPointFilter('all') }} onPoint={setPointFilter} onDates={(from, to) => { setFromDate(from); setToDate(to); setError('') }} onClear={() => { setFromDate(''); setToDate(''); setFarmFilter('all'); setPointFilter('all') }} onError={setError}/>{selectedFarmName && farmFilter !== "all" && <SharePanel key={farmFilter} items={shareItems}
-      photos={photos.filter(photo => photo.farmId === Number(farmFilter)).map(photo => photo.file)} />}
+      photos={photos.filter(photo => photo.farmId === Number(farmFilter)).map(photo => photo.file)} apiBase={API} token={session.token} />}
       <TrendChart measurements={filteredMeasurements}/>{filteredMeasurements.slice(0, 100).map(item => { const point = points.find(candidate => candidate.id === item.puntoId); const status = stateFor(Number(item.nivelCloroMgL), point); return <article className="row history-row" key={item.id}><span className={`status-dot ${status}`} /><div><strong>{point?.codigo ?? `Punto ${item.puntoId}`} · {point?.nombre ?? 'Punto'}</strong><small>{item.fechaHora ? new Date(item.fechaHora).toLocaleString('es-CL') : 'Sin fecha'}</small></div><b>{Number(item.nivelCloroMgL).toFixed(3)} mg/L</b><span className={`status-pill ${status}`}>{statusLabel(status)}</span>{statistics.anomalyIds.has(item.id) && <span className="anomaly-tag">Posible anomalía</span>}{['OPERARIO','SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="text-button" onClick={() => { setEditing(item); setMeasurementPointId(String(item.puntoId)); setMeasurementLevel(String(item.nivelCloroMgL)); setSection('mediciones') }}>Editar</button>}{ADMIN_ROLES.includes(session.usuario.rol) && <button className="danger-button" onClick={() => void deleteMeasurement(item.id)}>Eliminar</button>}</article>})}{filteredMeasurements.length === 0 && <EmptyState text="No hay mediciones para mostrar con estos filtros."/>}{statistics.total > 0 && statistics.total < 8 && <p className="muted small-copy">La detección estadística de posibles anomalías se habilita desde 8 mediciones.</p>}</section>
     <section id="alertas" className="card alert-panel"><div className="section-head"><div><p className="eyebrow">SEGUIMIENTO</p><h2>Centro de alertas</h2><p className="muted small-copy">Leer una alerta no la cierra; solo supervisión puede resolverla tras acción correctiva y lectura normal.</p></div><div className="alert-tools"><label>Mostrar<select aria-label="Filtrar alertas" value={alertFilter} onChange={event => setAlertFilter(event.target.value as 'active' | 'resolved' | 'all')}><option value="active">Activas ({alertsForSelection.filter(alert => !alert.atendida).length})</option><option value="resolved">Resueltas ({alertsForSelection.filter(alert => alert.atendida).length})</option><option value="all">Todas ({alertsForSelection.length})</option></select></label><button className="secondary-button" onClick={() => void enableNotifications()}>Activar avisos locales</button></div></div>{alertsForSelection.length === 0 && <EmptyState text="Sin alertas para esta granja."/>}{alertsForSelection.length > 0 && visibleAlerts.length === 0 && <EmptyState text="No hay alertas en esta categoría."/>}{visibleAlerts.map(alert => <article className={`alert-row ${alert.atendida ? 'resolved' : 'active'}`} key={alert.id}><span className="alert-mark">{alert.atendida ? '✓' : '!'}</span><div className="alert-body"><strong>{alert.puntoNombre} · {alert.atendida ? 'Cerrada / resuelta' : `Activa · ${alert.estado}`}</strong><small>{Number(alert.nivelCloro).toFixed(3)} mg/L · {new Date(alert.fechaHora).toLocaleString('es-CL')}</small>{alert.cerradaPor && <small>Resuelta por {alert.cerradaPor}</small>}<div className="form-actions">{!alert.tieneAccion && ['SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="text-button" onClick={() => void addCorrectiveAction(alert.id)}>Registrar acción correctiva</button>}{!alert.atendida && ['SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="primary-button" onClick={() => void closeAlert(alert.id)}>Cerrar alerta (requiere lectura normal)</button>}</div></div></article>)}</section>
-    <section id="perfil" className="card profile-panel"><div className="section-head"><div><p className="eyebrow">CUENTA</p><h2>Mi perfil</h2></div><span className="role-badge">{session.usuario.rol}</span></div><form key={profile ? `${profile.nombre}-${profile.direccion}` : 'profile-loading'} onSubmit={saveProfile} className="form-grid"><label>Nombre<input name="nombre" defaultValue={profile?.nombre ?? session.usuario.nombre} maxLength={120} required /></label><label>Correo<input value={profile?.correo ?? session.usuario.correo} readOnly /></label><label>Dirección<input name="direccion" defaultValue={profile?.direccion ?? ''} maxLength={180} required /></label><button className="primary-button">Guardar perfil</button></form><hr/><button className="theme-setting" onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}><span><strong>Apariencia</strong><small>Preferencia guardada en este dispositivo</small></span><span className="theme-switch">{theme === 'dark' ? 'Modo oscuro ☾' : 'Modo claro ☼'}</span></button></section>
+    <section id="perfil" className="card profile-panel"><div className="section-head"><div><p className="eyebrow">CUENTA</p><h2>Mi perfil</h2></div><span className="role-badge">{session.usuario.rol}</span></div><form key={profile ? `${profile.nombre}-${profile.direccion}` : 'profile-loading'} onSubmit={saveProfile} className="form-grid"><label>Nombre<input name="nombre" defaultValue={profile?.nombre ?? session.usuario.nombre} maxLength={120} required /></label><label>Correo<input value={profile?.correo ?? session.usuario.correo} readOnly /></label><label>Dirección<input name="direccion" defaultValue={profile?.direccion ?? ''} maxLength={180} required /></label><button className="primary-button">Guardar perfil</button></form><hr/><div className="offline-transfer"><strong>Conservar pendientes al pasar desde una dirección IP anterior</strong><p className="muted small-copy">La dirección estable mantiene los datos locales entre redes. Si tienes pendientes en la dirección IP antigua, descarga allí una copia y luego impórtala aquí. El archivo incluye fotos locales; la copia de origen no se borra.</p><div className="form-actions"><button className="secondary-button" type="button" onClick={() => void downloadOfflineBackup()}>Descargar copia local</button><label className="file-picker">Importar copia<input type="file" accept="application/json,.json" onChange={event => { void restoreOfflineBackup(event.target.files?.[0]); event.target.value = '' }} /></label></div></div><hr/><button className="theme-setting" onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}><span><strong>Apariencia</strong><small>Preferencia guardada en este dispositivo</small></span><span className="theme-switch">{theme === 'dark' ? 'Modo oscuro ☾' : 'Modo claro ☼'}</span></button></section>
+    <section id="perfil-contacto" className="card profile-panel"><h2>Datos personales</h2><form className="form-grid" onSubmit={saveContactPhone}><label>Teléfono de contacto<input name="telefono" type="tel" maxLength={30} defaultValue={profile?.telefono ?? ''} placeholder="+56 9…" /></label><button className="secondary-button">Guardar teléfono</button></form><div className="form-actions"><label className="file-picker">Actualizar foto de perfil<input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => { void uploadProfilePhoto(event.target.files?.[0]); event.target.value = '' }} /></label>{profile?.fotoPerfilDisponible && <button type="button" className="danger-button" onClick={() => void deleteProfilePhoto()}>Eliminar foto de perfil</button>}</div>{profilePhotoUrl && <img className="profile-photo-preview" src={profilePhotoUrl} alt="Tu foto de perfil"/>}<p className="muted small-copy">La foto de perfil se guarda en tu cuenta, no junto a las mediciones.</p></section>
+    <section id="conexion" className="card profile-panel"><ShareAccessPanel/></section>
+    <section id="credenciales" className="card profile-panel"><details><summary>Cambiar correo o contraseña</summary><form className="form-grid" onSubmit={saveCredentials}><label>Contraseña actual<PasswordField name="claveActual" autoComplete="current-password" maxLength={72} required /></label><label>Correo nuevo<input name="correoNuevo" type="email" autoComplete="email" maxLength={180} placeholder="Dejar vacío para conservarlo" /></label><label>Nueva contraseña<PasswordField name="claveNueva" autoComplete="new-password" minLength={8} maxLength={72} /></label><label>Repite la nueva contraseña<PasswordField name="confirmarClave" autoComplete="new-password" minLength={8} maxLength={72} /></label><p className="muted small-copy">Se requiere la contraseña actual. Al guardar, se cierran las sesiones anteriores y se conserva tu rol y acceso.</p><button className="primary-button" disabled={busy}>Actualizar credenciales</button></form></details></section>
     <section id="foto" className="card photo-panel">
       <h2>Cámara y galería</h2>
       <label className="file-picker">Tomar foto o elegir desde Fotos<input type="file" accept="image/*" capture="environment" onChange={event => { const file = event.target.files?.[0]; if (file) void capturePhoto(file); event.target.value = "" }} /></label>
-      {photos.length > 1 && <label>Fotografías guardadas <select defaultValue="" onChange={event => { const photo = photos.find(item => item.id === event.target.value); if (photo) setPhotoUrl(URL.createObjectURL(photo.file)) }}>
-        <option value="" disabled>Selecciona una fotografía</option>{photos.map(photo => <option key={photo.id} value={photo.id}>{new Date(photo.savedAt).toLocaleString("es-CL")} · {photo.file.name}</option>)}
-      </select></label>}
+      {photos.length > 0 && <><label>Fotografías guardadas <select value={selectedPhotoId} onChange={event => { const photo = photos.find(item => item.id === event.target.value); setSelectedPhotoId(event.target.value); if (photo) setPhotoUrl(URL.createObjectURL(photo.file)) }}>
+        <option value="">Selecciona una fotografía</option>{[...photos].sort((a,b) => b.savedAt.localeCompare(a.savedAt)).map(photo => <option key={photo.id} value={photo.id}>{new Date(photo.savedAt).toLocaleString("es-CL")} · {photo.file.name}</option>)}
+      </select></label>
+      {selectedPhotoId && <div className="form-actions"><label className="file-picker">Reemplazar fotografía<input type="file" accept="image/*" capture="environment" onChange={event => { void replaceSelectedPhoto(event.target.files?.[0]); event.target.value = '' }} /></label><button className="danger-button" type="button" onClick={() => void deleteSelectedPhoto()}>Eliminar fotografía seleccionada</button></div>}</>}
       {photoUrl && <img className="photo" src={photoUrl} alt="Fotografía guardada en el dispositivo" />}
       <p className="muted small-copy">Las fotografías se conservan en este dispositivo.</p>
     </section>
@@ -877,9 +1084,11 @@ function CompanyAdminPanel({ companies, farms, activeCompanyId, actorRole, editi
   onSaveUserRole: (userId: number, companyId: string, role: string) => Promise<void>
 }) {
   const [workerCompanyId, setWorkerCompanyId] = useState('')
+  const [farmSearch, setFarmSearch] = useState('')
   const activeCompany = activeCompanyId !== 'all' ? activeCompanyId : String(companies[0]?.id ?? '')
   const selectedCompanyId = workerCompanyId || activeCompany
   const selectedCompany = companies.find(company => String(company.id) === selectedCompanyId) ?? companies[0]
+  const visibleFarms = farms.filter(farm => `${farm.nombre} ${farm.empresaNombre ?? ''}`.toLocaleLowerCase().includes(farmSearch.trim().toLocaleLowerCase()))
   const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([])
   const [userLoadError, setUserLoadError] = useState('')
   const isPlatformAdmin = actorRole === 'ADMINISTRADOR_PLATAFORMA'
@@ -927,6 +1136,7 @@ function CompanyAdminPanel({ companies, farms, activeCompanyId, actorRole, editi
         <button className="text-button" onClick={() => onEditCompany(company)}>Editar empresa</button>
       </article>)}</div>
       <h3>Granjas</h3>
+      <label>Buscar granja<input type="search" value={farmSearch} onChange={event => setFarmSearch(event.target.value)} placeholder="Nombre de la granja o empresa" /></label>
       <form key={`${editingFarm?.id ?? 'new-farm'}-${activeCompany}`} onSubmit={onSaveFarm} className="form-grid">
         <label>Empresa<select name="empresaId" defaultValue={editingFarm?.empresaId ?? activeCompany} required>
           {companies.map(company => <option key={company.id} value={company.id}>{company.nombre}</option>)}
@@ -939,10 +1149,11 @@ function CompanyAdminPanel({ companies, farms, activeCompanyId, actorRole, editi
         <button className="primary-button">{editingFarm ? 'Guardar granja' : 'Registrar granja'}</button>
         {editingFarm && <button type="button" className="secondary-button" onClick={() => onEditFarm(null)}>Cancelar</button>}
       </form>
-      <div className="managed-list">{farms.map(farm => <article className="managed-row" key={farm.id}>
+      <div className="managed-list">{visibleFarms.map(farm => <article className="managed-row" key={farm.id}>
         <span><strong>{farm.nombre}</strong><small>{farm.empresaNombre ?? 'Empresa aún no asociada'}</small></span>
         <button className="text-button" onClick={() => onEditFarm(farm)}>Editar granja</button>
       </article>)}</div>
+      {visibleFarms.length === 0 && <p className="muted small-copy">No se encontraron granjas con ese nombre.</p>}
       <h3>Crear trabajador en una empresa</h3>
       <form onSubmit={onSaveWorker} className="form-grid">
         <label>Empresa<select value={selectedCompanyId} onChange={event => setWorkerCompanyId(event.target.value)} required>
