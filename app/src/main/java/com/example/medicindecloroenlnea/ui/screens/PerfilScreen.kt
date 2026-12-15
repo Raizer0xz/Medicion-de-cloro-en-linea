@@ -108,6 +108,10 @@ fun PerfilScreen(
             "La cuenta se conserva en la base local de este dispositivo.",
             style = MaterialTheme.typography.bodyMedium
         )
+        if (usuario.rol.name in setOf("JEFATURA", "ADMINISTRADOR", "ADMINISTRADOR_PLATAFORMA")) {
+            AdministracionServidor(usuario.correo)
+        }
+        CuentaServidor(usuario.correo, generarCodigo = true)
         CamaraGaleriaScreen(
             modifier = Modifier.fillMaxWidth()
         )
