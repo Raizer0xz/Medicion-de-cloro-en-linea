@@ -139,6 +139,7 @@ fun InicioSesionScreen(
             errorOperacion?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
+            CuentaServidor(correo)
             TextButton(
                 onClick = onCrearCuenta,
                 modifier = Modifier.fillMaxWidth()
