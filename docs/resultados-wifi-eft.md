@@ -19,3 +19,15 @@ seguir encendido. Quedan por comprobar el login administrativo en el iPhone,
 el acceso en Android y tablet físicos, y la sincronización entre los tres
 equipos. El [inicio local](../infra/eft/README-WiFi.md) describe los enlaces
 que imprime el servidor y cómo recuperar las credenciales ficticias.
+
+
+## Interfaz y sincronización verificada (15-12-2026)
+
+- La PWA conserva colores, fotografía principal, mapas y formularios existentes. En el panel de operario se destacó la acción de nueva medición y se añadieron accesos directos a mapa, registros y compartir. Los campos de temperatura, humedad, instrumento, método, observaciones y GPS quedaron en un grupo desplegable; el punto, tipo y nivel obligatorio permanecen visibles y con sus validaciones.
+- La API de producción de la PWA usa el mismo origen HTTPS, por lo que el JavaScript no lleva una IP fija. El servicio disponible actualmente está en `https://192.168.1.19:18443/`. El APK Android todavía tiene la URL fijada al compilarse.
+- `npm run build` terminó correctamente. Chrome con viewport móvil de 390×844 verificó login sintético, formulario, guardado offline, persistencia tras recarga, sincronización automática al reconectar e indicador de último envío. El mismo recorrido preparó vistas previas por correo y WhatsApp con destinatario manual; no envió mensajes.
+- Durante la comprobación se encontró y corrigió una condición que marcaba como no disponible una API HTTPS del mismo origen. El recorrido posterior confirmó una medición recibida y cero pendientes en esa sesión aislada.
+
+## Alcance que sigue pendiente
+
+La prueba anterior es de navegador automatizado en una ventana móvil, no una prueba física nueva en iPhone, Android o tablet. El perfil actual no permite a cada usuario cambiar correo, contraseña, teléfono, foto ni preferencias de notificación. La PWA conserva fotos localmente, pero no ofrece reemplazo ni eliminación sincronizada; no se identificó ni eliminó ninguna foto del iPhone. Los destinatarios no se guardan en un directorio configurable y SMTP/WhatsApp Business no están integrados. Tampoco se probaron Duoc UC, Wi-Fi distinto ni Compartir Internet desde iPhone, ni se generó QR dinámico. El APK mantiene la URL del Wi-Fi actual. Estas funciones no deben marcarse como finalizadas.
