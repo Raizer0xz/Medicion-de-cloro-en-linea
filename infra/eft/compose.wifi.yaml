@@ -1,0 +1,16 @@
+services:
+  api:
+    environment:
+      APP_CORS_ALLOWED_ORIGINS: https://${EFT_FQDN:?Define la dirección Wi-Fi}:${EFT_HTTPS_PORT:-18443}
+      JAVA_TOOL_OPTIONS: -Xms96m -Xmx384m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC
+
+  gateway:
+    environment:
+      EFT_HTTPS_PORT: ${EFT_HTTPS_PORT:-18443}
+      EFT_CERT_PORT: ${EFT_CERT_PORT:-18765}
+    ports: !override
+      - "${EFT_PUBLISH_IPV4:-${EFT_FQDN}}:${EFT_PUBLISH_HTTPS_PORT:-${EFT_HTTPS_PORT:-18443}}:${EFT_HTTPS_PORT:-18443}"
+      - "${EFT_PUBLISH_IPV4:-${EFT_FQDN}}:${EFT_PUBLISH_CERT_PORT:-${EFT_CERT_PORT:-18765}}:${EFT_CERT_PORT:-18765}"
+    volumes:
+      - ./Caddyfile.wifi:/etc/caddy/Caddyfile:ro
+      - ./runtime/public-downloads:/public-downloads:ro

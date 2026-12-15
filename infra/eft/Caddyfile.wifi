@@ -1,0 +1,40 @@
+{
+    auto_https disable_redirects
+    default_sni {$EFT_FQDN}
+    skip_install_trust
+}
+
+https://{$EFT_FQDN}:{$EFT_HTTPS_PORT:18443} {
+    tls internal
+    encode zstd gzip
+
+    @backend path /api/* /actuator/health
+    handle @backend {
+        reverse_proxy api:8080
+    }
+
+    handle /MedicionCloro-WiFi.apk {
+        root * /public-downloads
+        file_server
+    }
+
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}
+
+http://{$EFT_FQDN}:{$EFT_CERT_PORT:18765} {
+    handle /cloro-wifi.mobileconfig {
+        root * /public-downloads
+        header Content-Type application/x-apple-aspen-config
+        file_server
+    }
+    handle /cloro-wifi-ca.cer {
+        root * /public-downloads
+        header Content-Type application/pkix-cert
+        file_server
+    }
+    respond 404
+}
