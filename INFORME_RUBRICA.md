@@ -14,7 +14,7 @@ Estado actualizado al 13-12-2026. La pauta informada por el equipo suma 100 punt
 | IE3.1.1 | 5 | Parcial. Compose, navegación adaptable y formularios presentes. Requiere demostración individual. |
 | IE3.1.2 | 7 | Parcial. API REST, entidades, JWT, roles, Retrofit. Arquitectura backend es monolito modular, no microservicios independientes. |
 | IE3.1.3 | 12 | Pendiente de defensa. PWA incluye formularios funcionales existentes, pero el indicador requiere crear un nuevo formulario ante evaluador. |
-| IE3.1.4 | 20 | Parcial. CRUD y APIs disponibles; migración validada en MariaDB desechable. Requiere modificación cruzada en vivo y prueba multi-dispositivo. |
+| IE3.1.4 | 20 | Parcial. Ambos backends validaron una copia MySQL migrada con datos ficticios. Requiere modificación cruzada en vivo y prueba multidispositivo. |
 | IE3.2.1 | 5 | Parcial. Pruebas unitarias Android/backend ejecutadas. Preparar explicación de fixtures, aserciones y cobertura. |
 | IE3.2.2 | 15 | Parcial. Aprobaron 21 unitarias Android y 22 pruebas del backend en la verificación registrada. La última corrida instrumentada quedó bloqueada por el emulador. Se requiere demostrar la prueba ante el evaluador. |
 | IE3.3.1 | 5 | Parcial. El APK firmado USB verifica con firma v2 y SHA-256. Queda el APK firmado con la dirección HTTPS definitiva y la explicación en defensa. |
@@ -94,3 +94,14 @@ El cierre técnico **no está completo**. Bloquean el cierre: confirmar el corre
 - La suite instrumentada anterior recibió 11/26 resultados y marcó un caso fallido cuando ADB reportó `device 'emulator-5554' not found`; no se obtuvieron resultados de los otros 15 casos. Debe repetirse en el mismo AVD cuando la persona pueda mantenerlo conectado y después de que termine de revisar la vista previa.
 - La PWA permanece en vista previa Chrome iPhone 13; no se ejecutó desde Safari físico en este paso. La prueba de acceso remoto con datos móviles y computador apagado permanece pendiente.
 - Commits documentales locales de Omar en `feat/omar-ios-pwa`: `9f9196c` (siete guías PDF y fuentes; rúbrica/evidencias) y `c7e4bf8` (pasos para conectar Trello). Ambos usan `Omar Piña <oma.pina@duocuc.cl>`. Sin push ni merge.
+
+### Verificación MySQL de la entrega
+
+- V1–V6 preservaron las siete tablas originales, nueve claves foráneas y las
+  filas ficticias. Ambas versiones comprobaron el esquema y el historial en
+  MySQL 8.4.13. La entrega también verificó autenticación, roles e idempotencia.
+- Pasaron las 22 pruebas H2 y el umbral de cobertura. JaCoCo registró
+  91,40 % de líneas (723/791). Los [resultados de entrega](docs/resultados-eft.md#verificación-de-compatibilidad-mysql)
+  documentan el alcance de la prueba.
+- Quedan pendientes la demostración individual, las instrumentadas, la
+  sincronización física con URL pública y el APK firmado para esa URL.

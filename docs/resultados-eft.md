@@ -52,6 +52,28 @@ siete PDF coinciden byte por byte con los archivos del commit publicado. El
 APK de distribución con la URL pública se compila y firma cuando se disponga
 de esa dirección.
 
+## Verificación de compatibilidad MySQL
+
+El backend original de Bastián (`600ff30`) declara MySQL Connector/J y una URL
+`jdbc:mysql:`. La entrega de Omar utiliza ese mismo motor y controlador.
+Sobre una copia MySQL 8.4.13 con datos ficticios, V1–V6 se ejecutaron dos veces
+y conservaron las siete tablas originales, sus nueve claves foráneas y los
+registros de prueba. Ambos backends validaron el esquema y consultaron el
+mismo historial. Se comprobaron el inicio de sesión, los permisos de operario
+y supervisor, la unicidad de `client_request_id` y las acciones previas con
+valor `NULL`. El DDL también pasó en MariaDB 11.4.14 durante la corrección.
+
+La ejecución backend actual de `mvnw.cmd -B -o verify` aprobó 22 pruebas en H2,
+sin fallos, errores ni omisiones. El [reporte JaCoCo actual](cobertura/backend.xml)
+registra 91,40 % de líneas (723/791). Con Compose, Spring Boot y MySQL pasaron
+una prueba local de alta ficticia, permisos y lectura entre sesiones.
+
+La carpeta `DEFENSA_FINAL_OMAR/` contiene siete PDF locales. Los documentos
+01, 03, 04 y 07 se actualizaron con la arquitectura y las pruebas MySQL.
+Quedan pendientes el despliegue HTTPS autorizado, las pruebas físicas por
+4G, 5G y Wi-Fi, la ejecución instrumentada completa y el APK firmado con la
+URL definitiva.
+
 ## Reproducir
 
 | Componente | Comando | Salida principal |

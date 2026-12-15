@@ -18,12 +18,13 @@ Preparación para un tablero nuevo en el espacio de Omar. Las etapas agrupan los
 | Evaluación 5 | Preparar firma de evaluación y pruebas del backend | Omar | [APK USB](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/65f4900), [pruebas API](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/commit/88baed7) |
 | Transversal | Presentar PWA, formularios, filtros y acceso a granjas | Omar | [PWA](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/f6fddb9), [API y migraciones](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/commit/657504f) |
 | Transversal | Preparar entrega, APK y guías de defensa | Omar | [Evidencias de entrega](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/f254576), [resultados](resultados-eft.md) |
+| Transversal | Verificar continuidad del esquema MySQL | Omar | [Verificación local](resultados-eft.md#verificación-de-compatibilidad-mysql). Ambos backends validaron la copia, conservaron el historial y se verificó el reintento de una acción. Cambios locales para revisión. |
 
 ## Trabajo técnico de cierre
 
 | Tarjeta | Responsable propuesto | Criterio para cerrarla |
 | --- | --- | --- |
-| Validar restauración y migraciones MariaDB | Omar | Restaurar una copia autorizada en QA. Registrar conteos de las entidades y relaciones antes y después. Confirmar acceso por rol y granja con cuentas de evaluación. |
+| Validar restauración del respaldo autorizado | Omar | Restaurar el respaldo real en QA cuando se autorice, registrar conteos y relaciones, y confirmar acceso por rol y granja. |
 | Preparar HTTPS y release Android con la URL definitiva | Omar | Despliegue autorizado, DNS y TLS públicos comprobados, APK instalado y firma y SHA-256 registrados. |
 | Repetir instrumentadas Android | Omar | Reporte de la suite completa con dispositivo, fecha, resultado y commit. |
 | Comprobar sincronización entre Android, iPhone y tablet | Omar, con revisión del equipo | Crear mediciones identificables en la base de evaluación y verificar lectura cruzada por 4G, 5G y Wi‑Fi con los equipos locales apagados. |
@@ -35,7 +36,7 @@ Preparación para un tablero nuevo en el espacio de Omar. Las etapas agrupan los
 | --- | --- | --- |
 | Validaciones, persistencia y arquitectura | IE1.3.1, IE2.3.1, IE2.3.2 | Mostrar un error controlado, guardar y recuperar un registro con Room y explicar el recorrido entre ViewModel, repositorio y DAO. |
 | Recurso nativo y navegación Android | IE2.4.1, IE2.4.2, IE3.1.1 | Demostrar cámara o galería, ajustar en vivo su presentación o carga y recorrer los formularios. |
-| API REST, nuevo formulario y cambio completo | IE3.1.2, IE3.1.3, IE3.1.4 | Trazar una solicitud hasta el controlador y la base, crear un formulario en vivo y verificar un cambio en Android, API y MariaDB. |
+| API REST, nuevo formulario y cambio completo | IE3.1.2, IE3.1.3, IE3.1.4 | Trazar una solicitud hasta el controlador y la base, crear un formulario en vivo y verificar un cambio en Android, API y MySQL. |
 | Pruebas y firma | IE3.2.1, IE3.2.2, IE3.3.1 | Explicar una prueba, ejecutarla con datos ficticios y comprobar la firma y el SHA-256 del APK. |
 | Participación del equipo | IE3.3.2 | Vincular contribuciones individuales y colaborativas con los commits y las tarjetas correspondientes. |
 
