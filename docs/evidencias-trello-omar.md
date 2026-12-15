@@ -1,6 +1,6 @@
 # Evidencias verificables para Trello — Omar Piña Jorquera
 
-Fecha de verificación: 15-12-2026. Esta tabla se prepara para registrar en el tablero nuevo. Codex no dispone de operaciones MCP Trello en esta sesión: no se consultaron tarjetas ni se editó el tablero. Antes de crear tarjetas, contrastar sus nombres con el tablero para evitar duplicados. No mover a Hecho tareas sin evidencia física pendiente.
+Fecha de verificación: 15-12-2026. Esta tabla se prepara para registrar en el tablero nuevo. Codex no dispone de operaciones MCP Trello en esta sesión: no se consultaron tarjetas ni se editó el tablero. Antes de crear tarjetas, contrastar sus nombres con el tablero para evitar duplicados. Los SHA son commits locales; el push quedó bloqueado porque falta autenticación GitHub, por lo que los enlaces aún no están publicados. No mover a Hecho tareas sin evidencia física pendiente.
 
 Tablero nuevo: https://trello.com/b/rDLKnuqC/medici%C3%B3n-de-cloro-en-l%C3%ADnea-dsy1105-eft
 
