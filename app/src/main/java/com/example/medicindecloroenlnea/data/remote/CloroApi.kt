@@ -12,6 +12,10 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Multipart
+import retrofit2.http.Part
+import okhttp3.MultipartBody
+import okhttp3.ResponseBody
 
 data class ApiGranja(val id: Long, val nombre: String)
 
@@ -33,7 +37,9 @@ data class ApiUsuario(
     val correo: String,
     val direccion: String,
     val rol: String,
-    val granjasIds: List<Long>
+    val granjasIds: List<Long>,
+    val telefono: String? = null,
+    val fotoPerfilDisponible: Boolean = false
 )
 
 data class ApiAuthResponse(val token: String, val tipo: String, val usuario: ApiUsuario)
@@ -48,6 +54,8 @@ data class ApiRegistroRequest(
 )
 
 data class ApiLoginRequest(val correo: String, val clave: String)
+data class ApiPerfilRequest(val nombre: String, val direccion: String, val telefono: String?)
+data class ApiCredencialesRequest(val claveActual: String, val correoNuevo: String?, val claveNueva: String?)
 
 data class ApiMedicionRequest(val puntoId: Long, val nivelCloroMgL: Double, val fechaHora: String? = null)
 
@@ -85,6 +93,22 @@ interface CloroApi {
     @POST("api/v1/auth/login")
     fun iniciarSesion(@Body request: ApiLoginRequest): retrofit2.Call<ApiAuthResponse>
 
+    @PUT("api/v1/usuarios/perfil")
+    fun actualizarPerfil(@Body request: ApiPerfilRequest): retrofit2.Call<ApiUsuario>
+
+    @PUT("api/v1/usuarios/perfil/credenciales")
+    fun actualizarCredenciales(@Body request: ApiCredencialesRequest): retrofit2.Call<ApiAuthResponse>
+
+    @Multipart
+    @PUT("api/v1/usuarios/perfil/foto")
+    fun actualizarFotoPerfil(@Part archivo: MultipartBody.Part): retrofit2.Call<Void>
+
+    @retrofit2.http.GET("api/v1/usuarios/perfil/foto")
+    fun fotoPerfil(): retrofit2.Call<ResponseBody>
+
+    @retrofit2.http.DELETE("api/v1/usuarios/perfil/foto")
+    fun eliminarFotoPerfil(): retrofit2.Call<Void>
+
     @GET("api/v1/granjas")
     fun misGranjas(@Header("Authorization") authorization: String): retrofit2.Call<List<ApiGranja>>
 
@@ -92,7 +116,10 @@ interface CloroApi {
     fun puntos(): retrofit2.Call<List<ApiPunto>>
 
     @POST("api/v1/mediciones")
-    fun registrarMedicion(@Body request: ApiMedicionRequest): retrofit2.Call<ApiMedicionResponse>
+    fun registrarMedicion(
+        @Header("Idempotency-Key") requestId: String,
+        @Body request: ApiMedicionRequest
+    ): retrofit2.Call<ApiMedicionResponse>
 
     @GET("api/v1/mediciones")
     fun historial(@Query("puntoId") puntoId: Long): retrofit2.Call<List<ApiMedicionHistorial>>

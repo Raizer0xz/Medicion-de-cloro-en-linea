@@ -14,6 +14,8 @@ import com.example.medicindecloroenlnea.data.remote.ApiAuthResponse
 import com.example.medicindecloroenlnea.data.remote.ApiLoginRequest
 import com.example.medicindecloroenlnea.data.remote.ApiMedicionRequest
 import com.example.medicindecloroenlnea.data.remote.ApiRegistroRequest
+import com.example.medicindecloroenlnea.data.remote.ApiPerfilRequest
+import com.example.medicindecloroenlnea.data.remote.ApiCredencialesRequest
 import com.example.medicindecloroenlnea.data.remote.ApiSyncStore
 import com.example.medicindecloroenlnea.data.remote.CloroApiClient
 import com.example.medicindecloroenlnea.data.remote.CloroSyncWorker
@@ -232,6 +234,25 @@ class LocalCloroRepository internal constructor(
         }
         throw IllegalStateException(detalle)
     }
+
+    fun actualizarPerfilRemoto(nombre: String, direccion: String, telefono: String?): UsuarioAutenticado {
+        val sesion = apiClient.tokenStore.sesion ?: throw IOException("Inicia sesión para editar tu perfil.")
+        val response = apiClient.paraSesion(sesion).actualizarPerfil(ApiPerfilRequest(nombre.trim(), direccion.trim(), telefono?.trim()?.ifBlank { null })).execute()
+        if (!response.isSuccessful) throw IOException("El servidor rechazó el perfil (HTTP ${response.code()}).")
+        val remote = response.body() ?: throw IOException("El servidor no devolvió el perfil actualizado.")
+        return database.actualizarPerfilRemoto(sesion.usuarioId, remote)
+    }
+
+    fun actualizarCredencialesRemoto(claveActual: String, correoNuevo: String?, claveNueva: String?): UsuarioAutenticado {
+        val sesion = apiClient.tokenStore.sesion ?: throw IOException("Inicia sesión para cambiar tus credenciales.")
+        val response = apiClient.paraSesion(sesion).actualizarCredenciales(
+            ApiCredencialesRequest(claveActual, correoNuevo?.trim()?.ifBlank { null }, claveNueva?.ifBlank { null })
+        ).execute()
+        if (!response.isSuccessful) throw IOException("No se actualizaron las credenciales. Verifica tu contraseña actual y que el correo esté disponible.")
+        val renewed = response.body() ?: throw IOException("El servidor no devolvió la sesión renovada.")
+        apiClient.tokenStore.guardar(renewed.token, sesion.usuarioId)
+        return database.actualizarPerfilRemoto(sesion.usuarioId, renewed.usuario, claveNueva)
+    }
     fun registrarMedicion(
         puntoId: Int,
         nivel: Double,
@@ -372,7 +393,12 @@ class LocalCloroRepository internal constructor(
                                 measurement.fechaHora
                             )
                             val response = if (remoteMeasurementId == null) {
-                                api.registrarMedicion(request).execute()
+                                val requestId = syncStore.measurementRequestId(measurement.id)
+                                if (requestId == null) {
+                                    allSynced = false
+                                    continue
+                                }
+                                api.registrarMedicion(requestId, request).execute()
                             } else {
                                 api.actualizarMedicion(remoteMeasurementId, request).execute()
                             }

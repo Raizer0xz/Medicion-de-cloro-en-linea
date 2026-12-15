@@ -14,6 +14,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,6 +35,14 @@ fun PerfilScreen(
 ){
     val usuario by usuarioViewModel.uiState.collectAsState()
     val themeMode = LocalThemeMode.current
+    var nombre by remember(usuario.id, usuario.nombre) { mutableStateOf(usuario.nombre) }
+    var direccion by remember(usuario.id, usuario.direccion) { mutableStateOf(usuario.direccion) }
+    var telefono by remember(usuario.id, usuario.telefono) { mutableStateOf(usuario.telefono) }
+    var correoNuevo by remember(usuario.id, usuario.correo) { mutableStateOf("") }
+    var claveActual by remember { mutableStateOf("") }
+    var claveNueva by remember { mutableStateOf("") }
+    var confirmarClave by remember { mutableStateOf("") }
+    var resultado by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -63,9 +76,27 @@ fun PerfilScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                DatoResumen(etiqueta = "Nombre", valor = usuario.nombre)
-                DatoResumen(etiqueta = "Correo", valor = usuario.correo)
-                DatoResumen(etiqueta = "Dirección", valor = usuario.direccion)
+                Text("Datos personales", style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(nombre, { nombre = it }, label = { Text("Nombre y apellido") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(direccion, { direccion = it }, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(telefono, { telefono = it }, label = { Text("Teléfono") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                DatoResumen(etiqueta = "Correo actual", valor = usuario.correo)
+                Button(onClick = { usuarioViewModel.guardarPerfil(nombre, direccion, telefono) { ok, message -> resultado = message ?: if (ok) "Perfil sincronizado." else "No se pudo guardar." } }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Guardar datos del perfil")
+                }
+                Text("Correo y contraseña", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(claveActual, { claveActual = it }, label = { Text("Contraseña actual") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(correoNuevo, { correoNuevo = it }, label = { Text("Correo nuevo (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(claveNueva, { claveNueva = it }, label = { Text("Contraseña nueva (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(confirmarClave, { confirmarClave = it }, label = { Text("Repite la contraseña nueva") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                Button(onClick = {
+                    if (claveNueva != confirmarClave) resultado = "Las contraseñas nuevas no coinciden."
+                    else usuarioViewModel.cambiarCredenciales(claveActual, correoNuevo, claveNueva) { ok, message ->
+                        resultado = message ?: if (ok) "Credenciales actualizadas; la sesión anterior se cerró." else "No se pudieron actualizar."
+                        if (ok) { claveActual = ""; correoNuevo = ""; claveNueva = ""; confirmarClave = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar correo o contraseña") }
+                if (resultado.isNotBlank()) Text(resultado, style = MaterialTheme.typography.bodyMedium)
                 DatoResumen(etiqueta = "Rol", valor = usuario.rol.name)
                 DatoResumen(
                     etiqueta = "Granjas asignadas",

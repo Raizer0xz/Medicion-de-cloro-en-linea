@@ -27,13 +27,19 @@ class ApiSyncStore(context: Context) {
     fun markActionSynced(localId: Long, remoteId: Long): Boolean =
         preferences.edit().putLong(actionKey(localId), remoteId).commit()
 
-    fun actionRequestId(localId: Long): String? {
+    fun actionRequestId(localId: Long): String? = deviceId()?.let { "$it:$localId" }
+
+    fun measurementRequestId(localId: Long): String? = deviceId()?.let {
+        UUID.nameUUIDFromBytes("$it:measurement:$localId".toByteArray(Charsets.UTF_8)).toString()
+    }
+
+    private fun deviceId(): String? {
         var deviceId = preferences.getString(DEVICE_ID_KEY, null)
         if (deviceId == null) {
             deviceId = UUID.randomUUID().toString()
             if (!preferences.edit().putString(DEVICE_ID_KEY, deviceId).commit()) return null
         }
-        return "$deviceId:$localId"
+        return deviceId
     }
 
     fun isAlertClosedRemotely(localId: Long): Boolean =

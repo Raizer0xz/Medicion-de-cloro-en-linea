@@ -121,6 +121,41 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
         intentoDeEnvio = false
     }
 
+    fun guardarPerfil(nombre: String, direccion: String, telefono: String, onCompleted: (Boolean, String?) -> Unit) {
+        if (operacionEnCurso) return
+        operacionEnCurso = true
+        viewModelScope.launch {
+            val result = try { withContext(Dispatchers.IO) { repository.actualizarPerfilRemoto(nombre, direccion, telefono) } to null }
+            catch (error: IOException) { null to (error.localizedMessage ?: "No se pudo guardar el perfil en el servidor.") }
+            catch (error: IllegalStateException) { null to (error.localizedMessage ?: "No se pudo guardar el perfil.") }
+            finally { operacionEnCurso = false }
+            result.first?.let(::cargarPerfil)
+            onCompleted(result.first != null, result.second)
+        }
+    }
+
+    fun cambiarCredenciales(claveActual: String, correoNuevo: String, claveNueva: String, onCompleted: (Boolean, String?) -> Unit) {
+        if (operacionEnCurso) return
+        if (claveActual.isBlank() || (correoNuevo.isBlank() && claveNueva.isBlank())) {
+            onCompleted(false, "Ingresa la contraseña actual y un correo o contraseña nuevos.")
+            return
+        }
+        if (claveNueva.isNotBlank() && claveNueva.toByteArray(Charsets.UTF_8).size > 72) {
+            onCompleted(false, "La contraseña supera el límite seguro de 72 bytes.")
+            return
+        }
+        operacionEnCurso = true
+        viewModelScope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { repository.actualizarCredencialesRemoto(claveActual, correoNuevo, claveNueva) } to null
+            } catch (error: IOException) { null to (error.localizedMessage ?: "No se pudieron cambiar las credenciales.") }
+            catch (error: IllegalStateException) { null to (error.localizedMessage ?: "No se pudieron cambiar las credenciales.") }
+            finally { operacionEnCurso = false }
+            result.first?.let(::cargarPerfil)
+            onCompleted(result.first != null, result.second)
+        }
+    }
+
     private fun cargarPerfil(user: com.example.medicindecloroenlnea.data.local.UsuarioAutenticado) {
         _uiState.update {
             it.copy(
@@ -129,6 +164,7 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
                 correo = user.correo,
                 clave = "",
                 direccion = user.direccion,
+                telefono = user.telefono.orEmpty(),
                 rol = user.rol,
                 granjasIds = user.granjasIds
             )

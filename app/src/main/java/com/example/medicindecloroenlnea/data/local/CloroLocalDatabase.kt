@@ -31,7 +31,8 @@ data class UsuarioAutenticado(
     val direccion: String,
     val rol: RolUsuario,
     val granjasIds: List<Int>,
-    val idRemoto: Long? = null
+    val idRemoto: Long? = null,
+    val telefono: String? = null
 )
 
 data class MedicionLocal(
@@ -106,6 +107,9 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         }
         if (oldVersion < 5) {
             CloroSchemaMigration.upgradeFromVersionFour(db::execSQL)
+        }
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE usuarios ADD COLUMN telefono TEXT")
         }
     }
 
@@ -457,7 +461,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         val db = readableDatabase
         val cursor = db.query(
             "usuarios",
-            arrayOf("id", "nombre", "correo", "direccion", "rol", "sal", "clave_hash", "id_remoto"),
+            arrayOf("id", "nombre", "correo", "direccion", "telefono", "rol", "sal", "clave_hash", "id_remoto"),
             "correo = ?",
             arrayOf(correo.trim()),
             null,
@@ -475,9 +479,10 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                 nombre = result.getString(1),
                 correo = result.getString(2),
                 direccion = result.getString(3),
-                rol = RolUsuario.valueOf(result.getString(4)),
+                rol = RolUsuario.valueOf(result.getString(5)),
                 granjasIds = emptyList(),
-                idRemoto = if (result.isNull(7)) null else result.getLong(7)
+                idRemoto = if (result.isNull(8)) null else result.getLong(8),
+                telefono = result.getString(4)
             )
         }
         return user.copy(granjasIds = obtenerGranjasUsuario(user.id))
@@ -494,6 +499,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
             put("nombre", usuario.nombre)
             put("correo", usuario.correo.trim())
             put("direccion", usuario.direccion)
+            put("telefono", usuario.telefono)
             put("rol", rol.name)
             put("sal", Base64.encodeToString(salt, Base64.NO_WRAP))
             put("clave_hash", hashPassword(clave, salt))
@@ -528,13 +534,35 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
                     put("granja_id", granjaId)
                 })
             }
-            perfil = UsuarioAutenticado(id, usuario.nombre, usuario.correo, usuario.direccion, rol, ids, usuario.id)
+            perfil = UsuarioAutenticado(id, usuario.nombre, usuario.correo, usuario.direccion, rol, ids, usuario.id, usuario.telefono)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
         notificarCambios()
         return perfil
+    }
+
+    fun actualizarPerfilRemoto(usuarioId: Long, remoto: ApiUsuario, claveNueva: String? = null): UsuarioAutenticado {
+        val db = writableDatabase
+        val rol = db.query("usuarios", arrayOf("rol"), "id = ?", arrayOf(usuarioId.toString()), null, null, null)
+            .use { cursor -> if (cursor.moveToFirst()) RolUsuario.valueOf(cursor.getString(0)) else error("La cuenta local no existe.") }
+        val values = ContentValues().apply {
+            put("nombre", remoto.nombre)
+            put("correo", remoto.correo.trim())
+            put("direccion", remoto.direccion)
+            put("telefono", remoto.telefono)
+            put("id_remoto", remoto.id)
+            if (!claveNueva.isNullOrBlank()) {
+                val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
+                put("sal", Base64.encodeToString(salt, Base64.NO_WRAP))
+                put("clave_hash", hashPassword(claveNueva, salt))
+            }
+        }
+        if (db.update("usuarios", values, "id = ?", arrayOf(usuarioId.toString())) != 1) error("No se pudo actualizar el perfil local.")
+        notificarCambios()
+        return UsuarioAutenticado(usuarioId, remoto.nombre, remoto.correo, remoto.direccion, rol,
+            obtenerGranjasUsuario(usuarioId), remoto.id, remoto.telefono)
     }
 
     fun obtenerGranjasUsuario(usuarioId: Long): List<Int> {
@@ -1088,7 +1116,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
 
     companion object {
         const val DATABASE_NAME = "medicion_cloro.db"
-        const val DATABASE_VERSION = 5
+        const val DATABASE_VERSION = 6
         const val MAX_NIVEL = 20.0
         const val SALT_BYTES = 16
         const val PBKDF2_ITERATIONS = 120_000

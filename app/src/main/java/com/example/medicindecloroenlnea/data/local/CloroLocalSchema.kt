@@ -76,6 +76,7 @@ internal object CloroLocalSchema {
                 nombre TEXT NOT NULL,
                 correo TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 direccion TEXT NOT NULL,
+                telefono TEXT,
                 rol TEXT NOT NULL,
                 sal TEXT NOT NULL,
                 clave_hash TEXT NOT NULL,
