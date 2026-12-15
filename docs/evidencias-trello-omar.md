@@ -1,0 +1,18 @@
+# Evidencias verificables para Trello — Omar Piña Jorquera
+
+Fecha de verificación: 15-12-2026. Esta tabla se prepara para registrar en el tablero nuevo. Codex no dispone de operaciones MCP Trello en esta sesión: no se consultaron tarjetas ni se editó el tablero. Antes de crear tarjetas, contrastar sus nombres con el tablero para evitar duplicados. No mover a Hecho tareas sin evidencia física pendiente.
+
+Tablero nuevo: https://trello.com/b/rDLKnuqC/medici%C3%B3n-de-cloro-en-l%C3%ADnea-dsy1105-eft
+
+Rama Omar: `entrega/omar-eft-2026-12-14`
+
+| Nombre de actividad sugerido (buscar duplicado antes de crear) | Responsable respaldado por evidencia | Fecha | Commit | Rama | Prueba/resultado observado | Estado sugerido |
+|---|---|---|---|---|---|---|
+| PWA: compartir acceso y organizar perfil | Omar Piña Jorquera | 15-12-2026 | [2da0d695](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/2da0d695f6b172b9def3d6c67811852e6c379230) | [Android/PWA](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/tree/entrega/omar-eft-2026-12-14) | `npm run build` aprobado. Acciones manuales de compartir; no se verificó envío de proveedor externo. | Compilación aprobada; envío automático pendiente |
+| Android: perfil seguro y conexión Wi-Fi local | Omar Piña Jorquera | 15-12-2026 | [8151ed07](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/8151ed072c7d7bf1a523d315b631a88e6f4f4cac) | [Android/PWA](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/tree/entrega/omar-eft-2026-12-14) | 21/21 unitarias; APK usa IP local actual. No se verificó instalación en dispositivo en esta sesión. | Unitarias aprobadas; instrumentadas y prueba física pendientes |
+| APK Android Wi-Fi firmado de Omar | Omar Piña Jorquera | 15-12-2026 | [d2e96afa](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/d2e96afa97fe3edc8af8f53f04d0fa2a7d357cd5) | [Android/PWA](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/tree/entrega/omar-eft-2026-12-14) | Firma v2 válida; SHA-256 `A9B8D188E2501A95E6C67802B1D4ABD9F099478AEE12F3EF8B4E5FD3F5564B64`. No instalación física verificada. | Firma aprobada; dispositivo pendiente |
+| Material de defensa: resultados comprobados y guías | Omar Piña Jorquera | 15-12-2026 | [8253f71](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/8253f71) | [Android/PWA](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/tree/entrega/omar-eft-2026-12-14) | Fuentes HTML actualizadas. PDFs finales y ZIP se comprueban localmente; no se declara Trello completado. | Documentación local en verificación |
+| Correcciones backend, roles/granjas/perfil y destinatarios | Omar Piña Jorquera | 15-12-2026 | [602cc7c](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/commit/602cc7c) | [Backend](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/entrega/omar-eft-2026-12-14) | `mvn verify`: 26 pruebas, cero fallidas/errores; JaCoCo 827/908 (91,08 %), umbral aprobado. | Pruebas automatizadas aprobadas |
+| Respaldo e inventario de granjas originales | Trabajo de Omar en copia aislada | 15-12-2026 | [ebb17b4](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/commit/ebb17b4) | [Backend](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/entrega/omar-eft-2026-12-14) | Backup SQL privado, no incluido en Git; 3 granjas, 12 puntos, 880 mediciones y 4 alertas observados en origen. Importación del historial a entrega no aplicada por IDs incompatibles. | Respaldo/documentación aprobados; importación pendiente |
+
+No hay atribución de trabajo a Bastián en estos commits de Omar. Mantener sus tarjetas y evidencias originales. No se pudo comparar ni relacionar con tarjetas específicas sin leer el tablero.
