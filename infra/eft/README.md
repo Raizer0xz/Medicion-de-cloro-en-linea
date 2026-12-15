@@ -2,7 +2,7 @@
 
 El despliegue requiere autorización de Omar para crear recursos en su suscripción y para copiar la base de datos elegida. La propuesta es una VM Linux en [Azure for Students](https://azure.microsoft.com/en-us/free/students/) con crédito disponible y su [límite de gasto](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit) activo. Usar una [IP pública estática](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses) y un nombre DNS estable. Verificar cuotas, capacidad y consumo estimado en la suscripción antes de asignar recursos.
 
-Caddy sirve la PWA y enruta las solicitudes REST al mismo origen. Gestiona [HTTPS y la renovación del certificado](https://caddyserver.com/docs/automatic-https). MariaDB guarda datos en un volumen persistente de la VM. Su puerto y el de Spring Boot quedan dentro de las redes de Compose. Los dispositivos usan la misma URL pública y no necesitan tener encendidos los computadores del equipo.
+Caddy sirve la PWA y enruta las solicitudes REST al mismo origen. Gestiona [HTTPS y la renovación del certificado](https://caddyserver.com/docs/automatic-https). Una instancia MySQL 8.4 guarda los datos en el volumen persistente `mysql-data`. Su puerto y el de Spring Boot quedan en las redes privadas de Compose. Ambos integrantes y sus dispositivos usan la misma URL pública, el mismo backend y la misma base MySQL.
 
 ## Artefactos y configuración
 
@@ -15,7 +15,13 @@ Caddy sirve la PWA y enruta las solicitudes REST al mismo origen. Gestiona [HTTP
 
 Antes del cambio, sincronizar las mediciones pendientes de los clientes contra su API actual. Tomar una copia consistente de la base autorizada, cifrarla y registrar los conteos de usuarios, roles, asignaciones, granjas, puntos, mediciones y alertas. Los historiales guardados solo en el dispositivo se conservan allí hasta que su sincronización esté confirmada.
 
-En una instancia de restauración dedicada, iniciar `docker compose up -d db`. Restaurar el respaldo en `cloro_eft` con acceso administrativo local a la VM. Revisar qué migraciones ya están aplicadas y ejecutar sobre la copia únicamente las pendientes de [`db/migration`](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/feat/omar-correcciones-eft/src/main/resources/db/migration), en orden de versión. Mantener la base de origen y el respaldo intactos. En una base de evaluación vacía, la creación inicial del esquema mediante JPA puede hacerse una vez con `EFT_SCHEMA_ACTION=update`. Volver a `validate` antes de publicar.
+En una instancia MySQL dedicada, iniciar `docker compose up -d db`. El primer
+despliegue solo usa datos ficticios. Para una restauración autorizada, importa
+un respaldo lógico en `cloro_eft`, revisa las migraciones aplicadas y ejecuta
+las pendientes de V1 a V6 sobre la copia. El volumen `mysql-data` se crea
+aparte de cualquier volumen anterior de MariaDB. Para inicializar el esquema
+de una base vacía mediante JPA, usa `EFT_SCHEMA_ACTION=update` una vez y
+vuelve a `validate` antes de publicar.
 
 Comprobar conteos y relaciones en la copia. Validar acceso con cuentas autorizadas de distintos roles y granjas, y confirmar que conserva su historial. Mantener Spring en el perfil por defecto para evitar la carga de datos de demostración. Iniciar los servicios con `docker compose up -d` después de la validación.
 
