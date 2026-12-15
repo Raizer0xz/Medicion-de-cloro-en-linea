@@ -18,6 +18,10 @@ require(releaseSigningConfigured || releaseSigningProperties.all { it.isNullOrBl
     "Configura las cuatro propiedades de firma release o ninguna."
 }
 val debugApiUrl = providers.gradleProperty("API_BASE_URL").orElse("http://10.0.2.2:8080/").get()
+val debugApplicationIdSuffix = providers.gradleProperty("QA_APPLICATION_ID_SUFFIX").orElse(".qa").get()
+require(Regex("\\.qa(?:\\.[a-z][a-z0-9]*)*").matches(debugApplicationIdSuffix)) {
+    "QA_APPLICATION_ID_SUFFIX debe ser .qa o un identificador debajo de .qa."
+}
 val releaseApiUrl = providers.gradleProperty("RELEASE_API_BASE_URL").orNull
     ?: debugApiUrl.takeIf { it.startsWith("https://") }.orEmpty()
 if (releaseApiUrl.isNotEmpty()) {
@@ -57,7 +61,7 @@ android {
     buildTypes {
         debug {
             // QA se instala en paralelo y no desinstala la app que ya tenga datos en el emulador.
-            applicationIdSuffix = ".qa"
+            applicationIdSuffix = debugApplicationIdSuffix
             buildConfigField("String", "API_BASE_URL", "\"$debugApiUrl\"")
             val demoMediciones = providers.gradleProperty("DEMO_MEDICIONES").getOrElse("false")
             buildConfigField("boolean", "DEMO_MEDICIONES", demoMediciones.toBoolean().toString())
