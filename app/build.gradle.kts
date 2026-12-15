@@ -24,11 +24,18 @@ require(Regex("\\.qa(?:\\.[a-z][a-z0-9]*)*").matches(debugApplicationIdSuffix)) 
 }
 val releaseApiUrl = providers.gradleProperty("RELEASE_API_BASE_URL").orNull
     ?: debugApiUrl.takeIf { it.startsWith("https://") }.orEmpty()
+val wifiCaResources = providers.gradleProperty("WIFI_CA_RESOURCE_DIR").orNull
 if (releaseApiUrl.isNotEmpty()) {
     val uri = URI(releaseApiUrl)
     require(uri.scheme == "https" && uri.host != null && uri.rawUserInfo == null &&
         uri.rawQuery == null && uri.rawFragment == null && releaseApiUrl.endsWith('/')) {
         "Configura RELEASE_API_BASE_URL con una URL HTTPS terminada en /."
+    }
+}
+if (wifiCaResources != null) {
+    require(releaseSigningConfigured && releaseApiUrl.isNotEmpty() &&
+        file("$wifiCaResources/raw/cloro_wifi_ca.cer").isFile) {
+        "Configura una firma propia, RELEASE_API_BASE_URL y la CA pública Wi-Fi para este APK."
     }
 }
 
@@ -78,6 +85,16 @@ android {
                 enable = false
             }
         }
+        if (wifiCaResources != null) {
+            create("wifi") {
+                initWith(getByName("release"))
+                matchingFallbacks += "release"
+                applicationIdSuffix = ".omar.wifi"
+            }
+        }
+    }
+    if (wifiCaResources != null) {
+        sourceSets.maybeCreate("wifi").res.srcDir(wifiCaResources)
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
