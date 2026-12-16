@@ -41,11 +41,11 @@ $env:PWA_LAN_HOST = $lanAddress
 
 Write-Output "PWA local en https://${lanAddress}:4173. No se publica fuera de la red local."
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '..')
-$buildArguments = @()
+$buildArguments = @('--', '--mode', 'preview-lan')
 $previewArguments = @()
 if ($IsolatedOutput) {
     $outputDirectory = Join-Path (Resolve-Path -LiteralPath $CertificateDirectory).Path 'pwa-dist'
-    $buildArguments = @('--', '--outDir', $outputDirectory, '--no-emptyOutDir')
+    $buildArguments += @('--outDir', $outputDirectory, '--no-emptyOutDir')
     $previewArguments = @('--', '--outDir', $outputDirectory, '--bypass-lock')
 }
 npm.cmd run build @buildArguments

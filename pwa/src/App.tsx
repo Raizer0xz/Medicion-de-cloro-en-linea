@@ -5,19 +5,18 @@ import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaf
 import 'leaflet/dist/leaflet.css'
 import packageInfo from '../package.json'
 import DateRangeFilters from './DateRangeFilters'
+import { measurementPayload, requiresReview, sendMeasurement } from './measurements'
+import type { Measurement, OfflineMeasurement } from './measurements'
 import SharePanel from './SharePanel'
 import ShareAccessPanel from './ShareAccessPanel'
 
 type Point = { id: number; granjaId: number; nombre: string; codigo: string; ubicacion?: string; densidad: string; galpon: string; tipo: string; criticoBajo?: number; normalBajo?: number; normalAlto?: number; criticoAlto?: number; nivelActual?: number }
-type Measurement = { id: number; puntoId: number; nivelCloroMgL: number; fechaHora: string }
 type Alert = { id: number; puntoId: number; puntoNombre: string; nivelCloro: number; estado: string; fechaHora: string; atendida: boolean; cerradaPor?: string; tieneAccion: boolean }
 type Farm = { id: number; nombre: string; empresaId?: number; empresaNombre?: string; logoUrl?: string | null; ubicacion?: string | null; latitud?: number | null; longitud?: number | null }
 type Company = { id: number; nombre: string; logoUrl?: string | null; ubicacion?: string | null; latitud?: number | null; longitud?: number | null }
 type User = { id: number; nombre: string; correo: string; direccion: string; telefono?: string | null; fotoPerfilDisponible?: boolean; rol: string; granjasIds: number[] }
 type ManagedUser = { id: number; nombre: string; correo: string; direccion: string; rol: string; granjas: Farm[] }
 type Session = { token: string; usuario: User }
-type MeasurementPayload = { puntoId: number; nivelCloroMgL: number; fechaHora: string; tipoCloro?: string; temperaturaAguaC?: number; temperaturaAmbienteC?: number; humedadPorcentaje?: number; latitud?: number; longitud?: number; precisionGpsMetros?: number; instrumento?: string; metodo?: string; observaciones?: string }
-type OfflineMeasurement = { localId: string; ownerId: number; payload: MeasurementPayload; createdAt: string; status?: 'pending' | 'syncing' | 'error'; lastError?: string; requiresReview?: boolean }
 type CachedSnapshot = { companies?: Company[]; farms?: Farm[]; profile?: User; points: Point[]; measurements: Measurement[]; alerts: Alert[] }
 type LocalPhoto = { id: string; ownerId: number; farmId?: number; file: File; savedAt: string }
 type OfflineBackup = { format: 'cloro-offline-v1'; ownerId: number; exportedAt: string; measurements: OfflineMeasurement[]; photos: Array<Omit<LocalPhoto, 'file'> & { fileName: string; fileType: string; fileLastModified: number; fileBase64: string }> }
@@ -29,7 +28,10 @@ class ApiConnectionError extends Error {}
 class ApiRequestError extends Error {
   constructor(readonly status: number, message: string) { super(message) }
 }
-const API = import.meta.env.DEV ? (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(/\/+$/, '') : ''
+// Caddy usa el origen actual. Solo la vista previa LAN usa dos puertos HTTPS.
+const API = import.meta.env.DEV || import.meta.env.MODE === 'preview-lan'
+  ? (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(/\/+$/, '') : ''
+const OFFLINE_MESSAGE = 'Sin internet. Puedes usar los datos guardados en este dispositivo.'
 const DB_NAME = 'medicion-cloro-offline'
 const ADMIN_ROLES = ['JEFATURA', 'ADMINISTRADOR', 'ADMINISTRADOR_PLATAFORMA']
 
@@ -294,6 +296,7 @@ export default function App() {
   const [measurementFormDirty, setMeasurementFormDirty] = useState(false)
   const [updateAvailable, setUpdateAvailable] = useState(false)
   const lastSyncAt = session ? localStorage.getItem(`cloro-last-sync:${session.usuario.id}`) ?? '' : ''
+  const gpsRequest = useRef(0)
   const measurementFormRef = useRef<HTMLFormElement>(null)
   const authSubmitLock = useRef(false)
   const [section, setSection] = useState<Section>('inicio')
@@ -457,6 +460,7 @@ export default function App() {
       if (response.status === 401 && session && currentSession.current === session) closeSession()
       const endpoint = new URL(response.url).pathname
       throw new ApiRequestError(response.status, response.status === 401 ? 'La sesión venció o las credenciales son incorrectas.' :
+        response.status === 409 && path === '/api/v1/mediciones' ? 'Conflicto de envío. Revisa el historial antes de volver a registrar la medición.' :
         response.status === 403 ? 'Tu rol no tiene permiso para esta operación.' :
           response.status === 404 ? `El backend no encontró ${endpoint}. Verifica la URL base y que la versión de la API esté activa.` :
             `La solicitud a ${endpoint} falló (${response.status}).`)
@@ -476,7 +480,7 @@ export default function App() {
       setProfile(snapshot.profile ?? null)
     }
     try {
-      if (!navigator.onLine) throw new ApiConnectionError('Sin internet. Puedes usar los datos guardados en este dispositivo.')
+      if (!navigator.onLine) throw new ApiConnectionError(OFFLINE_MESSAGE)
       const [nextCompanies, nextFarms, nextPoints, nextMeasurements, nextAlerts, nextProfile] = await Promise.all([
         request<Company[]>('/api/v1/empresas'),
         request<Farm[]>('/api/v1/granjas'),
@@ -487,6 +491,7 @@ export default function App() {
       const snapshot = { companies: nextCompanies, farms: nextFarms, points: nextPoints,
         measurements: nextMeasurements, alerts: nextAlerts, profile: nextProfile }
       showSnapshot(snapshot)
+      setError(current => current === OFFLINE_MESSAGE ? '' : current)
       setCompanyFilter(current => (current === 'all' || !nextCompanies.some(company => String(company.id) === current)) && nextCompanies.length ? String(nextCompanies[0].id) : current)
       await saveSnapshot(ownerId, snapshot)
     } catch (cause) {
@@ -502,12 +507,22 @@ export default function App() {
     }
   }
 
+  function clearMeasurement() {
+    gpsRequest.current++
+    measurementFormRef.current?.reset()
+    setEditing(null); setMeasurementGps(null); setGpsMessage('')
+    setMeasurementLevel(''); setMeasurementPointId(''); setMeasurementFormDirty(false)
+  }
+
   function closeSession() {
     currentSession.current = null
     sessionStorage.removeItem('session')
     setSession(null)
     setCompanies([]); setFarms([]); setPoints([]); setMeasurements([]); setAlerts([]); setProfile(null)
-    setPending([]); setPhotos([]); setPhotoUrl(''); setEditing(null); setMessage(''); setError('')
+    setPending([]); setPhotos([]); setPhotoUrl(''); setSelectedPhotoId(''); setMessage(''); setError('')
+    clearMeasurement()
+    setEditingCompany(null); setEditingPoint(null); setEditingFarm(null)
+    setFromDate(''); setToDate(''); setRegistrationPassword('')
     setCompanyFilter('all'); setFarmFilter('all'); setPointFilter('all'); setSection('inicio')
   }
 
@@ -596,29 +611,20 @@ export default function App() {
     setError(''); setMessage('')
     const form = event.currentTarget
     const data = new FormData(form)
-    const optionalNumber = (name: string) => { const value = String(data.get(name) ?? '').trim(); return value ? Number(value.replace(',', '.')) : undefined }
-    const enteredLevel = Number(String(data.get('nivel') ?? '').trim().replace(',', '.'))
-    if (!Number.isFinite(enteredLevel) || enteredLevel < 0 || enteredLevel > 20) {
-      setError('La concentración debe ser un número entre 0 y 20 mg/L.'); return
-    }
     const selectedPoint = visiblePoints.find(point => point.id === Number(data.get('puntoId')))
     if (!selectedPoint || (session?.usuario.rol === 'OPERARIO' &&
         (farmFilter === 'all' || selectedPoint.granjaId !== Number(farmFilter)))) {
       setError('Selecciona una granja autorizada y un punto de medición de esa granja.'); return
     }
-    const payload: MeasurementPayload = {
-      puntoId: Number(data.get('puntoId')), nivelCloroMgL: enteredLevel, fechaHora: new Date().toISOString().slice(0, 19),
-      tipoCloro: String(data.get('tipoCloro') || 'CLORO_LIBRE'), temperaturaAguaC: optionalNumber('temperaturaAguaC'),
-      temperaturaAmbienteC: optionalNumber('temperaturaAmbienteC'), humedadPorcentaje: optionalNumber('humedadPorcentaje'),
-      latitud: measurementGps?.latitud, longitud: measurementGps?.longitud, precisionGpsMetros: measurementGps?.precisionGpsMetros,
-      instrumento: String(data.get('instrumento') || '').trim() || undefined, metodo: String(data.get('metodo') || '').trim() || undefined,
-      observaciones: String(data.get('observaciones') || '').trim() || undefined,
-    }
+    let payload
+    try { payload = measurementPayload(data, editing, measurementGps) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Revisa los valores de la medición.'); return }
     saveLock.current = true
     setBusy(true)
     try {
       if (editing) {
         await request(`/api/v1/mediciones/${editing.id}`, { method: 'PUT', body: JSON.stringify(payload) })
+        if (currentSession.current !== session) return
         setMessage('Cambio recibido por el servidor.')
         void load()
       } else {
@@ -631,19 +637,19 @@ export default function App() {
         void syncPending()
       }
       if (currentSession.current !== session) return
-      form.reset(); setEditing(null); setMeasurementGps(null); setGpsMessage('')
-      setMeasurementLevel(''); setMeasurementPointId(''); setMeasurementFormDirty(false)
+      clearMeasurement()
     } catch (cause) {
       setError(editing && cause instanceof Error ? cause.message : 'No se pudo guardar la medición en el dispositivo. Los campos siguen en el formulario.')
     } finally { saveLock.current = false; setBusy(false) }
   }
 
   function captureMeasurementGps() {
+    const attempt = ++gpsRequest.current
     setGpsMessage('Solicitando ubicación del dispositivo…')
     if (!navigator.geolocation) { setGpsMessage('Este navegador no ofrece geolocalización. Puedes guardar la medición sin GPS.'); return }
     navigator.geolocation.getCurrentPosition(
-      position => { const captured = { latitud: position.coords.latitude, longitud: position.coords.longitude, precisionGpsMetros: position.coords.accuracy }; setMeasurementGps(captured); setGpsMessage(`Ubicación obtenida con precisión estimada de ${Math.round(captured.precisionGpsMetros)} m. Es evidencia complementaria, no prueba de presencia.`) },
-      cause => { setMeasurementGps(null); setGpsMessage(cause.code === cause.PERMISSION_DENIED ? 'Permiso de ubicación denegado. Puedes continuar sin GPS.' : cause.code === cause.TIMEOUT ? 'No se obtuvo ubicación a tiempo. Reintenta o continúa sin GPS.' : 'No se pudo obtener ubicación. Comprueba el servicio de localización.') },
+      position => { if (attempt !== gpsRequest.current) return; setMeasurementFormDirty(true); const captured = { latitud: position.coords.latitude, longitud: position.coords.longitude, precisionGpsMetros: position.coords.accuracy }; setMeasurementGps(captured); setGpsMessage(`Ubicación obtenida con precisión estimada de ${Math.round(captured.precisionGpsMetros)} m. Es evidencia complementaria, no prueba de presencia.`) },
+      cause => { if (attempt !== gpsRequest.current) return; setGpsMessage(cause.code === cause.PERMISSION_DENIED ? 'Permiso de ubicación denegado. Puedes continuar sin GPS.' : cause.code === cause.TIMEOUT ? 'No se obtuvo ubicación a tiempo. Reintenta o continúa sin GPS.' : 'No se pudo obtener ubicación. Comprueba el servicio de localización.') },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 },
     )
   }
@@ -680,25 +686,23 @@ export default function App() {
         if (currentSession.current !== session || !navigator.onLine) break
         setPending(current => current.map(entry => entry.localId === item.localId ? { ...entry, status: 'syncing' } : entry))
         try {
-          const received = await request<Measurement>('/api/v1/mediciones', {
-            method: 'POST', headers: { 'Idempotency-Key': item.localId }, body: JSON.stringify(item.payload),
-          })
-          if (!received?.id) throw new ApiConnectionError('Falta la confirmación de la medición.')
-          await removePending(item.localId)
+          await sendMeasurement(item, request<Measurement>, removePending)
           localStorage.setItem(`cloro-last-sync:${session.usuario.id}`, new Date().toISOString())
           confirmed++
         } catch (cause) {
           const status = cause instanceof ApiRequestError ? cause.status : 0
-          const requiresReview = status >= 400 && status < 500 && ![401, 408, 409, 429].includes(status)
-          const failed = { ...item, status: 'error' as const, requiresReview,
+          const review = requiresReview(status)
+          const failed = { ...item, status: 'error' as const, requiresReview: review,
             lastError: cause instanceof Error ? cause.message : 'El envío sigue pendiente.' }
           await savePending(failed, true)
           if (cause instanceof ApiConnectionError || status >= 500) setBackendAvailable(false)
-          if (!requiresReview) break
+          if (!review) break
         }
       }
       if (currentSession.current !== session) return
-      setPending(await pendingMeasurements(session.usuario.id))
+      const remaining = await pendingMeasurements(session.usuario.id)
+      if (currentSession.current !== session) return
+      setPending(remaining)
       if (confirmed) setMessage(`${confirmed} ${confirmed === 1 ? 'medición recibida' : 'mediciones recibidas'} por el servidor.`)
       await load()
     } catch (cause) {
@@ -978,10 +982,10 @@ export default function App() {
     <div id="dashboard-analytics" className="analytics-grid"><section className="card trend-panel"><div className="section-head"><div><p className="eyebrow">ANÁLISIS HISTÓRICO</p><h2>Tendencia de cloro</h2></div><span className="panel-note">{filteredMeasurements.length} lecturas</span></div><TrendChart measurements={filteredMeasurements}/><h3 className="chart-subtitle">Lecturas por estado</h3><StatusBars counts={statistics.distribution}/></section><section className="card stats-panel"><div className="section-head"><div><p className="eyebrow">ESTADÍSTICAS</p><h2>Rango y variación</h2></div></div><div className="stat-line"><span>Mínimo</span><strong>{statistics.minimum === null ? '—' : `${statistics.minimum.toFixed(2)} mg/L`}</strong></div><div className="stat-line"><span>Máximo</span><strong>{statistics.maximum === null ? '—' : `${statistics.maximum.toFixed(2)} mg/L`}</strong></div><div className="stat-line"><span>Desviación estándar</span><strong>{statistics.total < 2 ? '—' : `${statistics.deviation.toFixed(3)} mg/L`}</strong></div><div className="stat-line"><span>Dentro del rango normal</span><strong>{statistics.compliance === null ? '—' : `${statistics.compliance}%`}</strong></div><div className="range-bar"><span style={{width:`${statistics.compliance ?? 0}%`}}/></div><p className="muted small-copy">Calculado sobre datos reales y los rangos configurados por punto.</p></section></div>
     <section id="point-grid" className="point-grid" aria-label="Estado de los puntos de medición">{visiblePoints.map(point => { const latest = measurements.filter(item => item.puntoId === point.id).sort((a,b) => b.fechaHora.localeCompare(a.fechaHora))[0]; const value = latest ? Number(latest.nivelCloroMgL) : Number(point.nivelActual); const status = Number.isFinite(value) ? stateFor(value, point) : 'sin-datos'; return <article className="card point-card" key={point.id}><div className="point-card-top"><span className={`status-pill ${status}`}>{status === 'sin-datos' ? 'Sin datos' : statusLabel(status)}</span><small>{point.codigo}</small></div><h3>{point.nombre}</h3><p className="muted">{point.ubicacion || point.galpon || 'Punto de medición'}</p><strong className="point-reading">{Number.isFinite(value) ? `${value.toFixed(3)} mg/L` : '—'}</strong><small className="muted">Rango normal: {point.normalBajo ?? 3}–{point.normalAlto ?? 5} mg/L</small><button className="text-button" onClick={() => { setPointFilter(String(point.id)); setSection('historial') }}>Ver historial →</button></article>})}{visiblePoints.length === 0 && <EmptyState text="No hay puntos disponibles para estos filtros."/>}</section>
     {ADMIN_ROLES.includes(session.usuario.rol) && <section id="points-admin" className="card manager-panel"><details><summary>Administrar puntos de medición</summary><form key={editingPoint?.id ?? 'new-point'} onSubmit={savePoint} className="form-grid"><label>Granja<select name="granjaId" defaultValue={editingPoint?.granjaId ?? farms[0]?.id} required>{farmsForCompany.filter(farm => farmFilter === 'all' || farm.id === Number(farmFilter)).map(farm => <option key={farm.id} value={farm.id}>{farm.nombre}</option>)}</select></label><label>Nombre<input name="nombre" maxLength={100} defaultValue={editingPoint?.nombre} required /></label><label>Código<input name="codigo" maxLength={30} defaultValue={editingPoint?.codigo} required /></label><label>Ubicación<input name="ubicacion" maxLength={150} defaultValue={editingPoint?.ubicacion} /></label><label>Densidad<input name="densidad" maxLength={50} defaultValue={editingPoint?.densidad ?? 'Media'} required /></label><label>Galpón<input name="galpon" maxLength={100} defaultValue={editingPoint?.galpon} required /></label><label>Tipo<input name="tipo" maxLength={50} defaultValue={editingPoint?.tipo} required /></label><div className="thresholds"><label>Crítico bajo<input name="criticoBajo" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.criticoBajo ?? 2} required /></label><label>Normal bajo<input name="normalBajo" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.normalBajo ?? 3} required /></label><label>Normal alto<input name="normalAlto" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.normalAlto ?? 5} required /></label><label>Crítico alto<input name="criticoAlto" type="number" min="0" max="20" step="0.001" defaultValue={editingPoint?.criticoAlto ?? 6} required /></label></div><div className="form-actions"><button className="primary-button">{editingPoint ? 'Actualizar punto' : 'Crear punto'}</button>{editingPoint && <button type="button" className="secondary-button" onClick={() => setEditingPoint(null)}>Cancelar</button>}</div></form><div className="managed-list">{visiblePoints.map(point => <article className="managed-row" key={point.id}><span><strong>{point.codigo} · {point.nombre}</strong><small>{point.galpon} · {point.tipo}</small></span><button className="text-button" onClick={() => setEditingPoint(point)}>Editar</button><button className="danger-button" onClick={() => void deletePoint(point.id)}>Eliminar</button></article>)}</div></details></section>}
-    <section id="mediciones" className="card form-panel"><div className="section-head"><div><p className="eyebrow">REGISTRO EN TERRENO</p><h2>{editing ? 'Editar medición' : 'Nueva medición'}</h2><p className="muted small-copy">Responsable asignado por la sesión autenticada.</p></div></div><form key={editing?.id ?? 'new'} onSubmit={saveMeasurement} className="form-grid"><label>Granja y punto<select name="puntoId" required defaultValue={editing?.puntoId ?? (pointFilter !== 'all' ? pointFilter : visiblePoints[0]?.id)} onChange={event => setMeasurementPointId(event.target.value)}>{visiblePoints.map(point => <option key={point.id} value={point.id}>{farms.find(farm => farm.id === point.granjaId)?.nombre ?? `Granja ${point.granjaId}`} · {point.codigo} · {point.nombre}</option>)}</select></label><label>Tipo de cloro<select name="tipoCloro" defaultValue="CLORO_LIBRE"><option value="CLORO_LIBRE">Cloro libre</option><option value="CLORO_TOTAL">Cloro total</option></select></label><label>Cloro libre (mg/L)<input name="nivel" type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?" minLength={1} maxLength={7} value={measurementLevel} onChange={event => setMeasurementLevel(event.target.value)} placeholder="Ej.: 3,25" required /></label><MeasurementRangeIndicator point={measurementPoint} value={parsedMeasurementLevel} status={liveMeasurementStatus}/><details className="full-field optional-measurement-fields"><summary>Datos complementarios</summary><div className="optional-measurement-grid"><label>Temperatura del agua (°C)<input name="temperaturaAguaC" type="number" inputMode="decimal" min="-10" max="100" step="0.01" /></label><label>Temperatura ambiental (°C)<input name="temperaturaAmbienteC" type="number" inputMode="decimal" min="-70" max="80" step="0.01" /></label><label>Humedad ambiental (%)<input name="humedadPorcentaje" type="number" inputMode="decimal" min="0" max="100" step="0.01" /></label><label>Instrumento utilizado<input name="instrumento" maxLength={120} autoComplete="off" /></label><label>Método de medición<input name="metodo" maxLength={120} /></label><label className="full-field">Observaciones<textarea name="observaciones" maxLength={1000} rows={3} /></label><div className="gps-capture full-field"><button type="button" className="secondary-button" onClick={captureMeasurementGps}>⌖ Obtener ubicación GPS</button>{measurementGps && <strong>Lat. {measurementGps.latitud.toFixed(6)} · Lon. {measurementGps.longitud.toFixed(6)} · ±{Math.round(measurementGps.precisionGpsMetros)} m</strong>}<p className="muted small-copy" role="status">{gpsMessage || 'La ubicación solo se solicita al pulsar el botón. Puedes guardar sin GPS.'}</p></div></div></details><p className="field-hint">Validación de ingreso: 0 a 20 mg/L. Temperatura y humedad se ingresan manualmente; el clima externo no se mezcla con estas lecturas.</p><div className="form-actions"><button className="primary-button" disabled={busy || visiblePoints.length === 0}>{busy ? <><span className="spinner"/> Guardando…</> : editing ? 'Guardar cambios' : 'Guardar y enviar medición'}</button>{editing && <button type="button" className="secondary-button" onClick={() => setEditing(null)}>Cancelar edición</button>}</div></form></section>
+    <section id="mediciones" className="card form-panel"><div className="section-head"><div><p className="eyebrow">REGISTRO EN TERRENO</p><h2>{editing ? 'Editar medición' : 'Nueva medición'}</h2><p className="muted small-copy">Responsable asignado por la sesión autenticada.</p></div></div><form key={editing?.id ?? 'new'} ref={measurementFormRef} onChange={() => setMeasurementFormDirty(true)} onSubmit={saveMeasurement} className="form-grid"><label>Granja y punto<select name="puntoId" required defaultValue={editing?.puntoId ?? (pointFilter !== 'all' ? pointFilter : visiblePoints[0]?.id)} onChange={event => setMeasurementPointId(event.target.value)}>{visiblePoints.map(point => <option key={point.id} value={point.id}>{farms.find(farm => farm.id === point.granjaId)?.nombre ?? `Granja ${point.granjaId}`} · {point.codigo} · {point.nombre}</option>)}</select></label><label>Tipo de cloro<select name="tipoCloro" defaultValue={editing?.tipoCloro ?? "CLORO_LIBRE"}><option value="CLORO_LIBRE">Cloro libre</option><option value="CLORO_TOTAL">Cloro total</option></select></label><label>Cloro (mg/L)<input name="nivel" type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?" minLength={1} maxLength={7} value={measurementLevel} onChange={event => setMeasurementLevel(event.target.value)} placeholder="Ej.: 3,25" required /></label><MeasurementRangeIndicator point={measurementPoint} value={parsedMeasurementLevel} status={liveMeasurementStatus}/><details className="full-field optional-measurement-fields"><summary>Datos complementarios</summary><div className="optional-measurement-grid"><label>Temperatura del agua (°C)<input name="temperaturaAguaC" defaultValue={editing?.temperaturaAguaC ?? ''} type="number" inputMode="decimal" min="-10" max="100" step="0.01" /></label><label>Temperatura ambiental (°C)<input name="temperaturaAmbienteC" defaultValue={editing?.temperaturaAmbienteC ?? ''} type="number" inputMode="decimal" min="-70" max="80" step="0.01" /></label><label>Humedad ambiental (%)<input name="humedadPorcentaje" defaultValue={editing?.humedadPorcentaje ?? ''} type="number" inputMode="decimal" min="0" max="100" step="0.01" /></label><label>Instrumento utilizado<input name="instrumento" defaultValue={editing?.instrumento ?? ''} maxLength={120} autoComplete="off" /></label><label>Método de medición<input name="metodo" defaultValue={editing?.metodo ?? ''} maxLength={120} /></label><label className="full-field">Observaciones<textarea name="observaciones" defaultValue={editing?.observaciones ?? ''} maxLength={1000} rows={3} /></label><div className="gps-capture full-field"><button type="button" className="secondary-button" onClick={captureMeasurementGps}>⌖ Obtener ubicación GPS</button>{measurementGps && <strong>Lat. {measurementGps.latitud.toFixed(6)} · Lon. {measurementGps.longitud.toFixed(6)} · ±{Math.round(measurementGps.precisionGpsMetros)} m</strong>}<p className="muted small-copy" role="status">{gpsMessage || 'La ubicación solo se solicita al pulsar el botón. Puedes guardar sin GPS.'}</p></div></div></details><p className="field-hint">Validación de ingreso: 0 a 20 mg/L. Temperatura y humedad se ingresan manualmente; el clima externo no se mezcla con estas lecturas.</p><div className="form-actions"><button className="primary-button" disabled={busy || visiblePoints.length === 0}>{busy ? <><span className="spinner"/> Guardando…</> : editing ? 'Guardar cambios' : 'Guardar y enviar medición'}</button>{editing && <button type="button" className="secondary-button" onClick={clearMeasurement}>Cancelar edición</button>}</div></form></section>
     <section id="historial" className="card history-panel"><div className="section-head"><div><p className="eyebrow">DATOS REGISTRADOS</p><h2>Historial de mediciones</h2></div><div className="form-actions"><button className="text-button" onClick={() => void load()}>Actualizar</button><button className="secondary-button" disabled={!filteredMeasurements.length} onClick={() => exportMeasurementsCsv(filteredMeasurements, points)}>Exportar CSV</button></div></div><DateRangeFilters farms={farmsForCompany} points={visiblePoints} farmFilter={farmFilter} pointFilter={pointFilter} fromDate={fromDate} toDate={toDate} onFarm={value => { setFarmFilter(value); setPointFilter('all') }} onPoint={setPointFilter} onDates={(from, to) => { setFromDate(from); setToDate(to); setError('') }} onClear={() => { setFromDate(''); setToDate(''); setFarmFilter('all'); setPointFilter('all') }} onError={setError}/>{selectedFarmName && farmFilter !== "all" && <SharePanel key={farmFilter} items={shareItems}
       photos={photos.filter(photo => photo.farmId === Number(farmFilter)).map(photo => photo.file)} apiBase={API} token={session.token} />}
-      <TrendChart measurements={filteredMeasurements}/>{filteredMeasurements.slice(0, 100).map(item => { const point = points.find(candidate => candidate.id === item.puntoId); const status = stateFor(Number(item.nivelCloroMgL), point); return <article className="row history-row" key={item.id}><span className={`status-dot ${status}`} /><div><strong>{point?.codigo ?? `Punto ${item.puntoId}`} · {point?.nombre ?? 'Punto'}</strong><small>{item.fechaHora ? new Date(item.fechaHora).toLocaleString('es-CL') : 'Sin fecha'}</small></div><b>{Number(item.nivelCloroMgL).toFixed(3)} mg/L</b><span className={`status-pill ${status}`}>{statusLabel(status)}</span>{statistics.anomalyIds.has(item.id) && <span className="anomaly-tag">Posible anomalía</span>}{['OPERARIO','SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="text-button" onClick={() => { setEditing(item); setMeasurementPointId(String(item.puntoId)); setMeasurementLevel(String(item.nivelCloroMgL)); setSection('mediciones') }}>Editar</button>}{ADMIN_ROLES.includes(session.usuario.rol) && <button className="danger-button" onClick={() => void deleteMeasurement(item.id)}>Eliminar</button>}</article>})}{filteredMeasurements.length === 0 && <EmptyState text="No hay mediciones para mostrar con estos filtros."/>}{statistics.total > 0 && statistics.total < 8 && <p className="muted small-copy">La detección estadística de posibles anomalías se habilita desde 8 mediciones.</p>}</section>
+      <TrendChart measurements={filteredMeasurements}/>{filteredMeasurements.slice(0, 100).map(item => { const point = points.find(candidate => candidate.id === item.puntoId); const status = stateFor(Number(item.nivelCloroMgL), point); return <article className="row history-row" key={item.id}><span className={`status-dot ${status}`} /><div><strong>{point?.codigo ?? `Punto ${item.puntoId}`} · {point?.nombre ?? 'Punto'}</strong><small>{item.fechaHora ? new Date(item.fechaHora).toLocaleString('es-CL') : 'Sin fecha'}</small></div><b>{Number(item.nivelCloroMgL).toFixed(3)} mg/L</b><span className={`status-pill ${status}`}>{statusLabel(status)}</span>{statistics.anomalyIds.has(item.id) && <span className="anomaly-tag">Posible anomalía</span>}{['OPERARIO','SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="text-button" onClick={() => { clearMeasurement(); setEditing(item); if (item.latitud != null && item.longitud != null) setGpsMessage('Se conservará la ubicación registrada, salvo que obtengas una nueva.'); setMeasurementPointId(String(item.puntoId)); setMeasurementLevel(String(item.nivelCloroMgL)); setSection('mediciones') }}>Editar</button>}{ADMIN_ROLES.includes(session.usuario.rol) && <button className="danger-button" onClick={() => void deleteMeasurement(item.id)}>Eliminar</button>}</article>})}{filteredMeasurements.length === 0 && <EmptyState text="No hay mediciones para mostrar con estos filtros."/>}{statistics.total > 0 && statistics.total < 8 && <p className="muted small-copy">La detección estadística de posibles anomalías se habilita desde 8 mediciones.</p>}</section>
     <section id="alertas" className="card alert-panel"><div className="section-head"><div><p className="eyebrow">SEGUIMIENTO</p><h2>Centro de alertas</h2><p className="muted small-copy">Leer una alerta no la cierra; solo supervisión puede resolverla tras acción correctiva y lectura normal.</p></div><div className="alert-tools"><label>Mostrar<select aria-label="Filtrar alertas" value={alertFilter} onChange={event => setAlertFilter(event.target.value as 'active' | 'resolved' | 'all')}><option value="active">Activas ({alertsForSelection.filter(alert => !alert.atendida).length})</option><option value="resolved">Resueltas ({alertsForSelection.filter(alert => alert.atendida).length})</option><option value="all">Todas ({alertsForSelection.length})</option></select></label><button className="secondary-button" onClick={() => void enableNotifications()}>Activar avisos locales</button></div></div>{alertsForSelection.length === 0 && <EmptyState text="Sin alertas para esta granja."/>}{alertsForSelection.length > 0 && visibleAlerts.length === 0 && <EmptyState text="No hay alertas en esta categoría."/>}{visibleAlerts.map(alert => <article className={`alert-row ${alert.atendida ? 'resolved' : 'active'}`} key={alert.id}><span className="alert-mark">{alert.atendida ? '✓' : '!'}</span><div className="alert-body"><strong>{alert.puntoNombre} · {alert.atendida ? 'Cerrada / resuelta' : `Activa · ${alert.estado}`}</strong><small>{Number(alert.nivelCloro).toFixed(3)} mg/L · {new Date(alert.fechaHora).toLocaleString('es-CL')}</small>{alert.cerradaPor && <small>Resuelta por {alert.cerradaPor}</small>}<div className="form-actions">{!alert.tieneAccion && ['SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="text-button" onClick={() => void addCorrectiveAction(alert.id)}>Registrar acción correctiva</button>}{!alert.atendida && ['SUPERVISOR','JEFATURA','ADMINISTRADOR','ADMINISTRADOR_PLATAFORMA'].includes(session.usuario.rol) && <button className="primary-button" onClick={() => void closeAlert(alert.id)}>Cerrar alerta (requiere lectura normal)</button>}</div></div></article>)}</section>
     <section id="perfil" className="card profile-panel"><div className="section-head"><div><p className="eyebrow">CUENTA</p><h2>Mi perfil</h2></div><span className="role-badge">{session.usuario.rol}</span></div><form key={profile ? `${profile.nombre}-${profile.direccion}` : 'profile-loading'} onSubmit={saveProfile} className="form-grid"><label>Nombre<input name="nombre" defaultValue={profile?.nombre ?? session.usuario.nombre} maxLength={120} required /></label><label>Correo<input value={profile?.correo ?? session.usuario.correo} readOnly /></label><label>Dirección<input name="direccion" defaultValue={profile?.direccion ?? ''} maxLength={180} required /></label><button className="primary-button">Guardar perfil</button></form><hr/><div className="offline-transfer"><strong>Conservar pendientes al pasar desde una dirección IP anterior</strong><p className="muted small-copy">La dirección estable mantiene los datos locales entre redes. Si tienes pendientes en la dirección IP antigua, descarga allí una copia y luego impórtala aquí. El archivo incluye fotos locales; la copia de origen no se borra.</p><div className="form-actions"><button className="secondary-button" type="button" onClick={() => void downloadOfflineBackup()}>Descargar copia local</button><label className="file-picker">Importar copia<input type="file" accept="application/json,.json" onChange={event => { void restoreOfflineBackup(event.target.files?.[0]); event.target.value = '' }} /></label></div></div><hr/><button className="theme-setting" onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}><span><strong>Apariencia</strong><small>Preferencia guardada en este dispositivo</small></span><span className="theme-switch">{theme === 'dark' ? 'Modo oscuro ☾' : 'Modo claro ☼'}</span></button></section>
     <section id="perfil-contacto" className="card profile-panel"><h2>Datos personales</h2><form className="form-grid" onSubmit={saveContactPhone}><label>Teléfono de contacto<input name="telefono" type="tel" maxLength={30} defaultValue={profile?.telefono ?? ''} placeholder="+56 9…" /></label><button className="secondary-button">Guardar teléfono</button></form><div className="form-actions"><label className="file-picker">Actualizar foto de perfil<input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => { void uploadProfilePhoto(event.target.files?.[0]); event.target.value = '' }} /></label>{profile?.fotoPerfilDisponible && <button type="button" className="danger-button" onClick={() => void deleteProfilePhoto()}>Eliminar foto de perfil</button>}</div>{profilePhotoUrl && <img className="profile-photo-preview" src={profilePhotoUrl} alt="Tu foto de perfil"/>}<p className="muted small-copy">La foto de perfil se guarda en tu cuenta, no junto a las mediciones.</p></section>

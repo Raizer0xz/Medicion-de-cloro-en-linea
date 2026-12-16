@@ -10,14 +10,14 @@ $env:VITE_API_BASE_URL = 'http://localhost:8080'
 npm run dev
 ```
 
-Para compilar producción, define la URL HTTPS real de Spring Boot y luego ejecuta:
+Para producción, sirve la PWA y Spring Boot bajo el mismo origen HTTPS con Caddy. Configura la URL de ese origen antes de compilar.
 
 ```powershell
-$env:VITE_API_BASE_URL = 'https://api.example.invalid'
+$env:VITE_API_BASE_URL = 'https://cloro.example.invalid'
 npm run build
 ```
 
-El build detiene la compilación si falta esa variable o no usa HTTPS; en QA local, `scripts/Start-LocalPwa.ps1` calcula la IP y configura la URL del backend. `env.example` contiene solo un marcador público; no guardes credenciales allí.
+La compilación exige la variable con HTTPS. El paquete de producción resuelve la API contra el origen del navegador. Solo la vista previa de `scripts/Start-LocalPwa.ps1` usa `--mode preview-lan` para dirigir las solicitudes desde el puerto 4173 hasta el 8443. En el despliegue de un solo origen, usa el flujo de [Wi-Fi](../infra/eft/README-WiFi.md).
 
 La rama de trabajo debe configurar el origen HTTPS permitido con `app.cors.allowed-origins` en el backend. No abras MariaDB al navegador.
 
@@ -40,7 +40,16 @@ En la sesión local actual, el bundle configurado contiene el origen API HTTPS d
 
 El backend actual no expone carga protegida de fotos, coordenadas, QR, informes PDF, SSE/WebSocket, Web Push del servidor ni envío de email/WhatsApp. La foto solo se previsualiza localmente y los avisos web son locales. Sin conexión se puede encolar una medición nueva y leer el snapshot cacheado; no se ofrecen operaciones offline de edición/borrado. La instalación y notificaciones en iOS dependen de Safari, HTTPS y versión del sistema. La sincronización física simultánea debe validarse con dispositivos y API de QA.
 
-No hay pruebas unitarias de componentes configuradas aún; `npm run build` valida TypeScript y el bundle, no sustituye pruebas de navegador ni de API.
+## Pruebas de medición y sincronización
+
+Con Node.js 22.18 o posterior, ejecuta `npm test` para las pruebas de la lógica en `src/measurements.ts`. Cubren rangos, hora local, edición y confirmación de envíos. La compilación se comprueba por separado con `npm run build`.
+
+Para repetir el ensayo funcional, usa cuentas ficticias de operario y supervisor de la misma granja en un ambiente aislado.
+
+1. Con el operario, inicia sesión y espera la carga de puntos. Sin red, guarda una lectura de cloro total con temperatura. Comprueba un pendiente y recarga la misma pestaña.
+2. Recupera la conexión y espera la confirmación. Si se interrumpe la respuesta, usa «Sincronizar ahora». Verifica que la cola vuelva a cero y que el supervisor vea una sola lectura con la fecha original. Las solicitudes repetidas deben conservar la misma clave y cuerpo.
+3. Si el servidor devuelve 409, confirma que la medición aparece en revisión y que continúa el envío de las siguientes. Compara los datos con el historial antes de intervenir. La aplicación conserva el pendiente.
+4. Comprueba la edición de una lectura sin alerta. Si solo cambia la concentración, deben mantenerse fecha, tipo, temperatura y coordenadas previas.
 
 ## HTTPS local
 

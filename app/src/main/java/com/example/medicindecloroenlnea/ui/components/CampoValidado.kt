@@ -8,9 +8,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 
 @Composable
@@ -27,6 +33,9 @@ fun CampoValidado(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
+    // La visibilidad se restablece al abandonar el formulario.
+    var mostrarClave by remember { mutableStateOf(false) }
+    val esClave = visualTransformation is PasswordVisualTransformation
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -35,6 +44,13 @@ fun CampoValidado(
         leadingIcon = {
             Icon(imageVector = leadingIcon, contentDescription = null)
         },
+        trailingIcon = if (esClave) {
+            {
+                TextButton(onClick = { mostrarClave = !mostrarClave }) {
+                    Text(if (mostrarClave) "Ocultar" else "Mostrar")
+                }
+            }
+        } else null,
         isError = errorMessage != null,
         supportingText = {
             Column {
@@ -53,6 +69,6 @@ fun CampoValidado(
         singleLine = singleLine,
         maxLines = maxLines,
         keyboardOptions = keyboardOptions,
-        visualTransformation = visualTransformation
+        visualTransformation = if (esClave && mostrarClave) VisualTransformation.None else visualTransformation
     )
 }

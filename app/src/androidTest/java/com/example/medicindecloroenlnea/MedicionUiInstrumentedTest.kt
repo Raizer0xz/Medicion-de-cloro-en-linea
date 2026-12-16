@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.waitUntilDoesNotExist
@@ -76,6 +77,36 @@ class MedicionUiInstrumentedTest {
         composeRule.onNodeWithText("Auditor (solo lectura)").assertExists()
         composeRule.onNodeWithText("Supervisor").assertDoesNotExist()
         composeRule.onNodeWithText("Jefatura").assertDoesNotExist()
+    }
+
+    @Test
+    fun registroInvalidoConservaLaPantallaYPermiteVolverAlLogin() {
+        val viewModel = usuarioViewModel()
+        var destino = "registro"
+        composeRule.setContent {
+            RegistroScreen(
+                viewModel,
+                onRegistroExitoso = { destino = "resumen" },
+                onIniciarSesion = { destino = "login" }
+            )
+        }
+        composeRule.onNodeWithText("Continuar").performScrollTo().performClick()
+        composeRule.onNodeWithText(ValidacionFormulario.MENSAJE_CORREO_INVALIDO).assertExists()
+        composeRule.onNodeWithText("Ingresa tu nombre.").assertExists()
+        composeRule.runOnIdle { assertEquals("registro", destino) }
+        composeRule.onNodeWithText("¿Ya tienes cuenta? Iniciar sesión").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals("login", destino) }
+    }
+
+    @Test
+    fun alternaLaVisibilidadDeLaClaveDelLogin() {
+        val viewModel = usuarioViewModel()
+        composeRule.setContent {
+            InicioSesionScreen(viewModel, onInicioExitoso = {}, onCrearCuenta = {})
+        }
+        composeRule.onNodeWithText("Mostrar").performClick()
+        composeRule.onNodeWithText("Ocultar").performClick()
+        composeRule.onNodeWithText("Mostrar").assertExists()
     }
 
     @Test
