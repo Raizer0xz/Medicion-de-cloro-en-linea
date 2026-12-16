@@ -109,7 +109,7 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
             CloroSchemaMigration.upgradeFromVersionFour(db::execSQL)
         }
         if (oldVersion < 6) {
-            db.execSQL("ALTER TABLE usuarios ADD COLUMN telefono TEXT")
+            CloroSchemaMigration.upgradeFromVersionFive(db::execSQL)
         }
     }
 
@@ -471,8 +471,8 @@ class CloroLocalDatabase private constructor(context: Context, databaseName: Str
         )
         val user = cursor.use { result ->
             if (!result.moveToFirst()) return null
-            val salt = Base64.decode(result.getString(5), Base64.NO_WRAP)
-            val expectedHash = result.getString(6)
+            val salt = Base64.decode(result.getString(result.getColumnIndexOrThrow("sal")), Base64.NO_WRAP)
+            val expectedHash = result.getString(result.getColumnIndexOrThrow("clave_hash"))
             if (!constantTimeEquals(expectedHash, hashPassword(clave, salt))) return null
             UsuarioAutenticado(
                 id = result.getLong(0),

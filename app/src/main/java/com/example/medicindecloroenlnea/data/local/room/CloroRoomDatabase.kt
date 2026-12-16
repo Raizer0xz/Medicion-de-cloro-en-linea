@@ -47,6 +47,12 @@ abstract class CloroRoomDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                CloroSchemaMigration.upgradeFromVersionFive { db.execSQL(it) }
+            }
+        }
+
         @Volatile
         private var instance: CloroRoomDatabase? = null
 
@@ -61,6 +67,7 @@ abstract class CloroRoomDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_2_3)
                     .addMigrations(MIGRATION_3_4)
                     .addMigrations(MIGRATION_4_5)
+                    .addMigrations(MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

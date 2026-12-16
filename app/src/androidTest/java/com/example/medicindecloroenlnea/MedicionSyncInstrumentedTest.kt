@@ -67,7 +67,7 @@ class MedicionSyncInstrumentedTest {
         val newMeasurement = database.obtenerMediciones(1, listOf(1), soloPendientes = true, usuarioSyncId = operator.id)
             .first { it.id != existing.id }
 
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""[{"id":1,"nombre":"Granja Los Aromos"}]"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""[{"id":1,"nombre":"Granja de demostraci\u00f3n 1"}]"""))
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """[{"id":101,"granjaId":1,"nombre":"Punto 1","codigo":"P-01","nivelActual":4.12,
@@ -87,13 +87,13 @@ class MedicionSyncInstrumentedTest {
 
         assertTrue(repository.sincronizarPendientesRemotos(listOf(1), operator.id))
 
-        assertEquals("GET", server.takeRequest().method)
-        assertEquals("GET", server.takeRequest().method)
-        val updateRequest = server.takeRequest()
+        assertEquals("GET", requireNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)).method)
+        assertEquals("GET", requireNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)).method)
+        val updateRequest = requireNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS))
         assertEquals("PUT", updateRequest.method)
         assertEquals("/api/v1/mediciones/$REMOTE_MEASUREMENT_ID", updateRequest.path)
         assertTrue(updateRequest.body.readUtf8().contains("\"nivelCloroMgL\":4.8"))
-        val createRequest = server.takeRequest()
+        val createRequest = requireNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS))
         assertEquals("POST", createRequest.method)
         assertEquals("/api/v1/mediciones", createRequest.path)
         assertEquals(CREATED_REMOTE_ID, database.idMedicionRemota(newMeasurement.id))
@@ -114,11 +114,14 @@ class MedicionSyncInstrumentedTest {
         val perfil = requireNotNull(repository.autenticar("supervisora@test.local", "clave-segura"))
 
         assertEquals(RolUsuario.SUPERVISOR, perfil.rol)
-        assertEquals(listOf(2), perfil.granjasIds)
+        assertEquals(1, perfil.granjasIds.size)
+        assertEquals(listOf("Granja El Roble"), database.obtenerGranjas(perfil.granjasIds).map { it.second })
+        assertEquals(perfil.granjasIds, database.obtenerGranjasUsuario(perfil.id))
+        assertTrue(perfil.granjasIds.none { it in listOf(1, 2, 3) })
         assertEquals(perfil, database.autenticar(perfil.correo, "clave-segura"))
         assertEquals(perfil.id, cliente.tokenStore.sesion?.usuarioId)
-        assertEquals("/api/v1/auth/login", server.takeRequest().path)
-        assertEquals("Bearer test-token", server.takeRequest().getHeader("Authorization"))
+        assertEquals("/api/v1/auth/login", requireNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)).path)
+        assertEquals("Bearer test-token", requireNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)).getHeader("Authorization"))
     }
 
     @Test
@@ -136,7 +139,10 @@ class MedicionSyncInstrumentedTest {
         val perfil = requireNotNull(repository.autenticar("admin@test.local", "clave-segura"))
 
         assertEquals(RolUsuario.ADMINISTRADOR, perfil.rol)
-        assertEquals(listOf(1, 2), perfil.granjasIds)
+        assertEquals(2, perfil.granjasIds.size)
+        assertEquals(setOf("Granja Los Aromos", "Granja El Roble"), database.obtenerGranjas(perfil.granjasIds).map { it.second }.toSet())
+        assertEquals(perfil.granjasIds, database.obtenerGranjasUsuario(perfil.id))
+        assertTrue(perfil.granjasIds.none { it in listOf(1, 2, 3) })
         assertEquals(perfil.id, cliente.tokenStore.sesion?.usuarioId)
     }
 
@@ -183,7 +189,7 @@ class MedicionSyncInstrumentedTest {
         val cantidadInicial = database.obtenerMediciones(1).size
 
         fun responderHistorial(nivel: Double) {
-            server.enqueue(MockResponse().setBody("""[{"id":1,"nombre":"Granja Los Aromos"}]"""))
+            server.enqueue(MockResponse().setBody("""[{"id":1,"nombre":"Granja de demostraci\u00f3n 1"}]"""))
             server.enqueue(MockResponse().setBody(
                 """[{"id":101,"granjaId":1,"nombre":"Punto 1","codigo":"P-01","nivelActual":4.12,
                     "criticoBajo":2,"normalBajo":3,"normalAlto":5,"criticoAlto":6}]"""
@@ -199,9 +205,9 @@ class MedicionSyncInstrumentedTest {
         val guardada = database.obtenerMediciones(1).single { database.idMedicionRemota(it.id) == 9001L }
         assertTrue(guardada.sincronizada)
         assertEquals(cantidadInicial + 1, database.obtenerMediciones(1).size)
-        assertEquals("Bearer test-token", server.takeRequest().getHeader("Authorization"))
-        assertEquals("/api/v1/puntos", server.takeRequest().path)
-        assertEquals("/api/v1/mediciones?puntoId=101", server.takeRequest().path)
+        assertEquals("Bearer test-token", requireNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)).getHeader("Authorization"))
+        assertEquals("/api/v1/puntos", requireNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)).path)
+        assertEquals("/api/v1/mediciones?puntoId=101", requireNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)).path)
 
         assertTrue(database.actualizarMedicion(guardada.id, 4.7, operario.id, listOf(1)))
         responderHistorial(4.3)

@@ -1,6 +1,10 @@
 package com.example.medicindecloroenlnea.data.local
 
 internal object CloroSchemaMigration {
+    fun upgradeFromVersionFive(executeSql: (String) -> Unit) {
+        executeSql("ALTER TABLE usuarios ADD COLUMN telefono TEXT")
+    }
+
     fun upgradeFromVersionFour(executeSql: (String) -> Unit) {
         executeSql("ALTER TABLE mediciones ADD COLUMN id_remoto INTEGER")
         executeSql("CREATE UNIQUE INDEX idx_mediciones_id_remoto ON mediciones(id_remoto)")
