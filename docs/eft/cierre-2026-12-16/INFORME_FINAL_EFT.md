@@ -14,7 +14,26 @@ Esta actualización sustituye las cifras y estados de publicación anteriores de
 - PWA integrada: 9/9 pruebas aprobadas; compilación TypeScript/Vite 8.4.2 aprobada (19 archivos UTF-8, 2263 módulos, 762 ms, Service Worker generado, 9 entradas precache). Se configuró la URL HTTPS local de QA `https://127.0.0.1:28443` únicamente mediante variable de entorno. La compilación no acredita conexión LAN física.
 - Total de suites automatizadas de la versión integrada: 94/94 pruebas. Ambas ramas de entrega verificadas en GitHub; se conservaron los commits originales. Todas las publicaciones fueron fast-forward, sin fuerza.
 - [Trello](https://trello.com/b/rDLKnuqC/) verificado: 48 tarjetas Hecho, 6 En proceso, 54 en total; la tarjeta de instrumentación Android quedó completada con informe y commit.
-- Pendientes: APK release firmado de la versión nueva, pruebas físicas cruzadas, conciliación del historial MySQL en copia aislada, práctica individual de firma/validaciones/navegación/Room/modificación y ensayo con Bastián. No se certifica un 7,0 ni el 100 % de la rúbrica a partir de las pruebas automatizadas.
+- APK Wi-Fi release de la copia integrada: generado y firma v2 verificada con una nueva clave académica de Omar; huellas SHA-256 registradas en la sección siguiente.
+- Pendientes: pruebas físicas cruzadas, conciliación del historial MySQL en copia aislada, práctica individual de firma/validaciones/navegación/Room/modificación y ensayo con Bastián. No se certifica un 7,0 ni el 100 % de la rúbrica a partir de las pruebas automatizadas.
+
+## APK Wi-Fi final firmado — evidencia del 16/12/2026
+
+En la copia integrada Android `cierre-integrado-20261216-182140`, Omar ejecutó `:app:assembleWifi` y verificó el APK resultante con `apksigner verify --verbose --print-certs`. La salida de su terminal compartida el 16/12 muestra **APK FINAL FIRMADO Y VERIFICADO**. La copia integrada contiene la corrección [6182b19](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/6182b19b07fee1ba5050ecdcbbdc355b52d1b392) y la revalidación de pruebas [a53a030](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/a53a030b39ee91e1dd89a6d4e8a66d7b6ff60ee5).
+
+| Comprobación | Resultado |
+|---|---|
+| Variante | Wi-Fi (release) |
+| Artefacto | `MedicionCloro-WiFi-Final.apk` |
+| Firma APK v2 | Válida (true) |
+| Firma v3/v3.1/v3.2/v4 | No presente (false) |
+| Firmantes | 1 |
+| Certificado | CN=Omar Pina Jorquera, OU=Duoc UC, C=CL |
+| Algoritmo y tamaño | RSA 2048 bits |
+| SHA-256 del APK | `FD9DC68D00989B395363D4521590706191156FE0FFEB73F867FDFBFE412D01F0` |
+| SHA-256 del certificado | `edff7164c4018d4faf29e13084118b9f5515ceeae0665234e6b88472d0772ef7` |
+
+El archivo se conservó en el escritorio local, carpeta `Cloro-EFT-Final-20261216-190651`. Esta evidencia registra la salida de compilación y verificación compartida por Omar; no se ha subido el binario nuevo a GitHub ni se ha comprobado su instalación en un dispositivo físico. La clave académica nueva es distinta de la anterior: no permite actualizar directamente una instalación del mismo identificador firmada con otro certificado. No se publica el keystore ni ninguna contraseña. No se modificó el código ni el historial de Bastián al registrar esta evidencia.
 
 ## Registro histórico de preparación
 
