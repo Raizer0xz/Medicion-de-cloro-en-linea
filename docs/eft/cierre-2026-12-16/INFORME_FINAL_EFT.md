@@ -35,6 +35,19 @@ En la copia integrada Android `cierre-integrado-20261216-182140`, Omar ejecutó 
 
 El archivo se conservó en el escritorio local, carpeta `Cloro-EFT-Final-20261216-190651`. Esta evidencia registra la salida de compilación y verificación compartida por Omar; no se ha subido el binario nuevo a GitHub ni se ha comprobado su instalación en un dispositivo físico. La clave académica nueva es distinta de la anterior: no permite actualizar directamente una instalación del mismo identificador firmada con otro certificado. No se publica el keystore ni ninguna contraseña. No se modificó el código ni el historial de Bastián al registrar esta evidencia.
 
+## Práctica guiada de modificación y pruebas — 16/12/2026, 19:26 Chile
+
+Omar ejecutó, desde su terminal, un ejercicio de defensa en un worktree separado (`defensa-20261216-191808`) a partir de `6182b19`. Se modificó únicamente la regla de longitud mínima de nombre de 3 a 4 caracteres en `ValidacionUsuario.kt`, se conservó la codificación UTF-8 y se creó la suite local `DefensaNombreTest`.
+
+| Caso verificado | Esperado | Resultado |
+|---|---|---|
+| Nombre Ana (3 caracteres) | Error por mínimo de 4 caracteres | Aprobado |
+| Nombre Omar (4 caracteres) | Campo nombre sin error | Aprobado |
+
+Se ejecutó `gradlew.bat :app:testDebugUnitTest --tests "*DefensaNombreTest"`. La salida final compartida muestra BUILD SUCCESSFUL en 44 s, 2 pruebas, 0 fallos, 0 errores, 0 omitidas y RESULTADO DEFENSA: 0. El cambio y la suite son solamente de práctica y no se incorporan a la aplicación de entrega; no se suman a las 94 pruebas de la versión integrada. La explicación oral del ejercicio y la demostración personal de navegación/Room siguen pendientes.
+
+El ensayo lógico del historial del mismo día está documentado [en el backend](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/blob/entrega/omar-eft-2026-12-14/docs/recuperacion-granjas-origen.md): 880 mediciones, 4 alertas, 3 previas intactas y 0 errores/reinserciones en un destino simulado SQLite. No certifica conciliación MySQL real. La resolución del nombre mDNS en Windows falló en el diagnóstico de las 19:17; no se declara conexión física aprobada.
+
 ## Registro histórico de preparación
 
 ## Dictamen
