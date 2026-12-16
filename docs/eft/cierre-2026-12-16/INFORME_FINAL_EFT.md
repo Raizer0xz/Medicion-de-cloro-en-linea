@@ -5,6 +5,19 @@
 **Corte:** 16-12-2026 (America/Santiago)
 **Estado:** cierre técnico con evidencia automatizada; evaluación individual y ensayos físicos pendientes.
 
+## Actualización de cierre verificada — 16/12/2026
+
+Esta actualización sustituye las cifras y estados de publicación anteriores de este informe, cuyo contenido histórico se conserva a continuación.
+
+- Android integrado: 29/29 pruebas unitarias y 28/28 instrumentadas, sin fallos, errores ni omisiones, EFT1612 (emulador). Build Debug, Lint y control de cobertura aprobados. Código probado: [6182b19](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/commit/6182b19b07fee1ba5050ecdcbbdc355b52d1b392). [Informe publicado](REVALIDACION_ANDROID_PWA.md), commit a53a030.
+- Backend integrado: 28/28 pruebas, sin fallos, errores ni omisiones; Maven verify aprobado, cobertura JaCoCo de líneas 91,41 %, instrucciones 88,25 %, ramas 57,59 %. Código probado 6a46445; commit de evidencia 5c1d800 agrega únicamente documentación. [Informe backend actualizado](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/blob/entrega/omar-eft-2026-12-14/docs/eft/cierre-2026-12-16/REVALIDACION_BACKEND.md).
+- PWA integrada: 9/9 pruebas aprobadas; compilación TypeScript/Vite 8.4.2 aprobada (19 archivos UTF-8, 2263 módulos, 762 ms, Service Worker generado, 9 entradas precache). Se configuró la URL HTTPS local de QA `https://127.0.0.1:28443` únicamente mediante variable de entorno. La compilación no acredita conexión LAN física.
+- Total de suites automatizadas de la versión integrada: 94/94 pruebas. Ambas ramas de entrega verificadas en GitHub; se conservaron los commits originales. Todas las publicaciones fueron fast-forward, sin fuerza.
+- [Trello](https://trello.com/b/rDLKnuqC/) verificado: 48 tarjetas Hecho, 6 En proceso, 54 en total; la tarjeta de instrumentación Android quedó completada con informe y commit.
+- Pendientes: APK release firmado de la versión nueva, pruebas físicas cruzadas, conciliación del historial MySQL en copia aislada, práctica individual de firma/validaciones/navegación/Room/modificación y ensayo con Bastián. No se certifica un 7,0 ni el 100 % de la rúbrica a partir de las pruebas automatizadas.
+
+## Registro histórico de preparación
+
 ## Dictamen
 
 La revisión conserva la aplicación, su arquitectura y las contribuciones originales. La ejecución final disponible acredita 21/21 pruebas unitarias Android, 26/26 instrumentadas Android y 26/26 pruebas backend, todas sin fallos, errores ni omisiones. `:app:check`, compilación Android y el gate de cobertura se informan aprobados. Lint registra 0 errores y 41 advertencias. La PWA tiene evidencia anterior de 9/9 pruebas y escenarios offline/reconexión en Chrome.
