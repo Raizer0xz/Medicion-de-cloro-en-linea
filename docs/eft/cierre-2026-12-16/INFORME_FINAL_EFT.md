@@ -15,7 +15,7 @@ Esta actualización sustituye las cifras y estados de publicación anteriores de
 - Total de suites automatizadas de la versión integrada: 94/94 pruebas. Ambas ramas de entrega verificadas en GitHub; se conservaron los commits originales. Todas las publicaciones fueron fast-forward, sin fuerza.
 - [Trello](https://trello.com/b/rDLKnuqC/) verificado: 48 tarjetas Hecho, 6 En proceso, 54 en total; la tarjeta de instrumentación Android quedó completada con informe y commit.
 - APK Wi-Fi release de la copia integrada: generado y firma v2 verificada con una nueva clave académica de Omar; huellas SHA-256 registradas en la sección siguiente.
-- Pendientes: pruebas físicas cruzadas, conciliación del historial MySQL en copia aislada, práctica individual de firma/validaciones/navegación/Room/modificación y ensayo con Bastián. No se certifica un 7,0 ni el 100 % de la rúbrica a partir de las pruebas automatizadas.
+- Pendientes: pruebas físicas cruzadas, conciliación del historial MySQL en copia aislada, explicación individual de firma y modificación, explicación de validaciones/navegación/Room y ensayo con Bastián. No se certifica un 7,0 ni el 100 % de la rúbrica a partir de las pruebas automatizadas.
 
 ## APK Wi-Fi final firmado — evidencia del 16/12/2026
 
@@ -44,9 +44,19 @@ Omar ejecutó, desde su terminal, un ejercicio de defensa en un worktree separad
 | Nombre Ana (3 caracteres) | Error por mínimo de 4 caracteres | Aprobado |
 | Nombre Omar (4 caracteres) | Campo nombre sin error | Aprobado |
 
-Se ejecutó `gradlew.bat :app:testDebugUnitTest --tests "*DefensaNombreTest"`. La salida final compartida muestra BUILD SUCCESSFUL en 44 s, 2 pruebas, 0 fallos, 0 errores, 0 omitidas y RESULTADO DEFENSA: 0. El cambio y la suite son solamente de práctica y no se incorporan a la aplicación de entrega; no se suman a las 94 pruebas de la versión integrada. La explicación oral del ejercicio y la demostración personal de navegación/Room siguen pendientes.
+Se ejecutó `gradlew.bat :app:testDebugUnitTest --tests "*DefensaNombreTest"`. La salida final compartida muestra BUILD SUCCESSFUL en 44 s, 2 pruebas, 0 fallos, 0 errores, 0 omitidas y RESULTADO DEFENSA: 0. El cambio y la suite son solamente de práctica y no se incorporan a la aplicación de entrega; no se suman a las 94 pruebas de la versión integrada. La explicación oral del ejercicio sigue pendiente. La práctica técnica guiada de navegación/Room se revalidó posteriormente, como se documenta a continuación.
 
 El ensayo lógico del historial del mismo día está documentado [en el backend](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/blob/entrega/omar-eft-2026-12-14/docs/recuperacion-granjas-origen.md): 880 mediciones, 4 alertas, 3 previas intactas y 0 errores/reinserciones en un destino simulado SQLite. No certifica conciliación MySQL real. La resolución del nombre mDNS en Windows falló en el diagnóstico de las 19:17; no se declara conexión física aprobada.
+
+### Revalidación dirigida de Room, navegación y validación visual — 16/12/2026, 19:32 Chile
+
+En la misma copia descartable, Omar ejecutó `:app:connectedDebugAndroidTest` con sufijo de aplicación de estudio `.qa.defensa`, en el emulador EFT1612 (Android 16). La salida compartida confirma 3 pruebas finalizadas, BUILD SUCCESSFUL en 2m54s y código 0. Los casos seleccionados fueron:
+
+- `PuntoRoomDaoInstrumentedTest`: creación, lectura y actualización de un punto, conservación de mediciones/alertas al archivar, y eliminación permitida solo sin historial, con Room en memoria.
+- `MedicionUiInstrumentedTest#registroInvalidoConservaLaPantallaYPermiteVolverAlLogin`: validación del registro y navegación al login.
+- `MedicionUiInstrumentedTest#campoValidadoRenderizaElMensajeDeError`: representación visible del error de campo.
+
+Con esto la práctica técnica guiada de validación/navegación/Room queda ejecutada en emulador. La explicación individual en la defensa sigue siendo responsabilidad del estudiante. Estas 3 pruebas de repaso y las 2 nuevas unitarias del ejercicio (5 en total) no se suman a las 94 del código de entrega y no acreditan dispositivos físicos.
 
 ## Registro histórico de preparación
 
