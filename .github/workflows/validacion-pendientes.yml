@@ -31,12 +31,16 @@ jobs:
           yes | "$sdkmanager" --licenses >/dev/null || true
           "$sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" "emulator" "system-images;android-30;default;x86_64"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          echo no | "$avdmanager" create avd --force --name cloro-qa --package "system-images;android-30;default;x86_64"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/cloro-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$avdmanager" create avd --force --name CloroQA --path "$ANDROID_AVD_HOME/CloroQA.avd" --package "system-images;android-30;default;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx CloroQA
       - name: Pruebas Android con emulador
         shell: bash
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/emulator/emulator" -avd cloro-qa -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd CloroQA -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           cleanup_emulator() {
             result=$?

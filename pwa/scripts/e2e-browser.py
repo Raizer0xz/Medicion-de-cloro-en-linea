@@ -39,6 +39,13 @@ def main():
                                               ignore_https_errors=local_certificate,
                                               permissions=["geolocation"],
                                               geolocation={"latitude": -33.7, "longitude": -71.2})
+                # Mantiene el estado de red simulado también durante la recarga.
+                context.add_init_script("""(() => {
+                  const nativeOnline = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine').get;
+                  Object.defineProperty(navigator, 'onLine', {get() {
+                    return localStorage.getItem('cloro-qa-offline') === 'true' ? false : nativeOnline.call(navigator);
+                  }});
+                })()""")
                 page = context.new_page()
                 page.set_default_timeout(20000)
                 errors = []
@@ -98,6 +105,7 @@ def main():
                     def bloquear_api(route):
                         route.abort("internetdisconnected")
                     context.route("**/api/**", bloquear_api)
+                    page.evaluate("localStorage.setItem('cloro-qa-offline', 'true')")
                     context.set_offline(True)
                     expect(page.locator(".sync-indicator")).to_contain_text("Sin internet")
                     save.click()
@@ -118,6 +126,7 @@ def main():
                     expect(page.locator(".sync-indicator")).to_contain_text("Mediciones pendientes 1")
                     context.unroute("**/api/**", bloquear_api)
                     context.set_offline(False)
+                    page.evaluate("localStorage.removeItem('cloro-qa-offline')")
                     page.evaluate("window.dispatchEvent(new Event('online'))")
                     expect(page.locator(".sync-indicator")).to_contain_text("Mediciones pendientes 0", timeout=40000)
                     assert page.evaluate(count_readings, point_id) == before + 1
