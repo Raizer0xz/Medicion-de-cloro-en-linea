@@ -1,3 +1,5 @@
+> **Actualización del 17/12/2026** — La [ejecución 7](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/actions/runs/50028967631) aprobó Android y Docker. Se verificaron 44 pruebas unitarias y 33 instrumentadas. La cobertura Android combinada llegó a 55,72 % de líneas y 38,50 % de ramas. El backend ampliado aprobó 57/57 pruebas con 95,08 % de líneas y 69,42 % de ramas. Véase [cobertura adicional](QA_COBERTURA_ADICIONAL.md).
+
 # Validación integral de Omar Piña y Bastián Flores
 
 ## Versión comprobada
