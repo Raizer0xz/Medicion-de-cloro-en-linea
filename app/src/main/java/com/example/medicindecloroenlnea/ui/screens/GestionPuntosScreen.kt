@@ -77,7 +77,7 @@ fun GestionPuntosScreen(
 
             if (state.sinPermiso) {
                 Text(
-                    "Solo supervisores y jefatura pueden administrar puntos.",
+                    "Solo jefatura puede administrar puntos.",
                     color = MaterialTheme.colorScheme.error
                 )
             } else {
@@ -115,7 +115,7 @@ fun GestionPuntosScreen(
                                     puntoEditando = punto
                                     mostrarFormulario = true
                                 },
-                                onEliminar = { puntoAEliminar = punto }
+                                onCambiarArchivo = { puntoAEliminar = punto }
                             )
                         }
                     }
@@ -150,19 +150,18 @@ fun GestionPuntosScreen(
     puntoAEliminar?.let { punto ->
         AlertDialog(
             onDismissRequest = { puntoAEliminar = null },
-            title = { Text("Eliminar punto") },
+            title = { Text(if (punto.archivado) "Reactivar punto" else "Archivar punto") },
             text = {
                 Text(
-                    "¿Eliminar ${punto.codigo} · ${punto.nombre}? " +
-                        "Los puntos con mediciones históricas no se pueden eliminar."
+                    "${punto.codigo} · ${punto.nombre}. Se conservarán las mediciones históricas."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.eliminar(punto.id)
+                    viewModel.cambiarArchivo(punto.id, !punto.archivado)
                     puntoAEliminar = null
                 }) {
-                    Text("Eliminar")
+                    Text(if (punto.archivado) "Reactivar" else "Archivar")
                 }
             },
             dismissButton = {
@@ -177,7 +176,7 @@ private fun PuntoAdministrableItem(
     punto: PuntoMedicion,
     granja: Granja?,
     onEditar: () -> Unit,
-    onEliminar: () -> Unit
+    onCambiarArchivo: () -> Unit
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(
@@ -188,8 +187,12 @@ private fun PuntoAdministrableItem(
             Text("${granja?.nombre ?: "Granja"} · ${punto.galpon} · ${punto.tipo}")
             Text("Nivel actual: ${formatearNivel(punto.nivelActual)} mg/L")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onEditar) { Text("Editar") }
-                TextButton(onClick = onEliminar) { Text("Eliminar") }
+                if (!punto.archivado) {
+                    TextButton(onClick = onEditar) { Text("Editar") }
+                }
+                TextButton(onClick = onCambiarArchivo) {
+                    Text(if (punto.archivado) "Reactivar" else "Archivar")
+                }
             }
         }
     }

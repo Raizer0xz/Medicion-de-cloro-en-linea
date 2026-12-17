@@ -1,0 +1,14 @@
+{$EFT_FQDN} {
+    encode zstd gzip
+
+    @backend path /api/* /actuator/health
+    handle @backend {
+        reverse_proxy api:8080
+    }
+
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

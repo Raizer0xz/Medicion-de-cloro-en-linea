@@ -16,7 +16,7 @@ import com.example.medicindecloroenlnea.data.local.CloroLocalDatabase
         MedicionRoomEntity::class,
         AlertaRoomEntity::class
     ],
-    version = 3,
+    version = CloroLocalDatabase.DATABASE_VERSION,
     exportSchema = false
 )
 abstract class CloroRoomDatabase : RoomDatabase() {
@@ -35,6 +35,24 @@ abstract class CloroRoomDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                CloroSchemaMigration.upgradeFromVersionThree { db.execSQL(it) }
+            }
+        }
+
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                CloroSchemaMigration.upgradeFromVersionFour { db.execSQL(it) }
+            }
+        }
+
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                CloroSchemaMigration.upgradeFromVersionFive { db.execSQL(it) }
+            }
+        }
+
         @Volatile
         private var instance: CloroRoomDatabase? = null
 
@@ -47,6 +65,9 @@ abstract class CloroRoomDatabase : RoomDatabase() {
                 )
                     .addMigrations(MIGRATION_1_2)
                     .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_3_4)
+                    .addMigrations(MIGRATION_4_5)
+                    .addMigrations(MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

@@ -1,0 +1,75 @@
+{
+    "date":  "2026-12-16",
+    "source":  {
+                   "android":  "QA checkout 8a9f311 + seis cambios locales Room/auth/migración",
+                   "backend":  "QA checkout ebb17b4",
+                   "note":  "Los hashes son revisión base de las copias, no commit de cada cambio temporal."
+               },
+    "android":  {
+                    "unit":  {
+                                 "passed":  21,
+                                 "failed":  0,
+                                 "errors":  0,
+                                 "skipped":  0
+                             },
+                    "instrumented":  {
+                                         "passed":  26,
+                                         "failed":  0,
+                                         "errors":  0,
+                                         "skipped":  0,
+                                         "avd":  "EFT1612 (AVD)",
+                                         "elapsedSeconds":  329.297
+                                     },
+                    "lint":  {
+                                 "errors":  0,
+                                 "warnings":  41
+                             },
+                    "check":  "BUILD SUCCESSFUL según salida final del equipo",
+                    "coverageGate":  "approved",
+                    "coveragePercent":  null,
+                    "coverageNote":  "Coverage.ec presente; informe porcentual Android agregado no encontrado.",
+                    "apk":  {
+                                "usbSha256":  "1A52027C67A1BFF470A9B91D754338CBB14E977D006A8EA75757EA88171A0C97",
+                                "wifiSha256":  "A9B8D188E2501A95E6C67802B1D4ABD9F099478AEE12F3EF8B4E5FD3F5564B64",
+                                "debugSha256":  "593DE69C9F5C8640B254829BA017C0D67B33A02CE964276019DA4B073F8CA03D",
+                                "releaseMatchesLatestCode":  false,
+                                "verifiedScheme":  "v2"
+                            }
+                },
+    "backend":  {
+                    "passed":  26,
+                    "failed":  0,
+                    "errors":  0,
+                    "skipped":  0,
+                    "coverage":  {
+                                     "lines":  "827/908 (91.08%)",
+                                     "instructions":  "4719/5391 (87.53%)",
+                                     "branches":  "239/428 (55.84%)",
+                                     "methods":  "244/285 (85.61%)",
+                                     "complexity":  "295/499 (59.12%)"
+                                 }
+                },
+    "pwa":  {
+                "previouslyRecordedUnitTests":  "9/9",
+                "offlineRecovery":  "previously recorded in Chrome",
+                "iphonePhysical":  "not verified in this session"
+            },
+    "docker":  {
+                   "cli":  "blocked by sandbox pipe permission",
+                   "apiHealth":  "localhost:8080 unavailable",
+                   "containersChanged":  false,
+                   "originalDatabasesChanged":  false
+               },
+    "rubric":  {
+                   "indicators":  13,
+                   "weightsTotal":  100,
+                   "officialAchievementPercent":  null,
+                   "reason":  "Official rubric descriptors and individual/live criteria were not fully verifiable."
+               },
+    "trello":  {
+                   "totalCards":  54,
+                   "done":  47,
+                   "inProgress":  7,
+                   "cardsUpdated":  false
+               }
+}

@@ -15,6 +15,7 @@ class YourApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (!BuildConfig.DEMO_MEDICIONES) return
         val repository = LocalCloroRepository(this)
         applicationScope.launch {
             while (isActive) {

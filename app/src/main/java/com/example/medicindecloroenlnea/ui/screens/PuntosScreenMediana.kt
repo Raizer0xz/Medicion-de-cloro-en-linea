@@ -26,7 +26,7 @@ fun PuntosScreenMediana(
         SelectorGranjas(state.granjas, state.granjaSeleccionada, onGranjaClick)
         Spacer(Modifier.height(16.dp))
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(minSize = 280.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

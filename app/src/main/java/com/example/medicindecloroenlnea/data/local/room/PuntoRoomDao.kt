@@ -38,6 +38,13 @@ interface PuntoRoomDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertarAlerta(alerta: AlertaRoomEntity)
 
+    @Query("""UPDATE puntos SET nombre = :nombre, codigo = :codigo, galpon = :galpon, tipo = :tipo
+        WHERE id = :puntoId AND archivado = 0""")
+    suspend fun actualizarDatosPunto(puntoId: Int, nombre: String, codigo: String, galpon: String, tipo: String): Int
+
+    @Query("UPDATE puntos SET archivado = :archivado WHERE id = :puntoId")
+    suspend fun cambiarArchivo(puntoId: Int, archivado: Boolean): Int
+
     @Update
     suspend fun actualizarPunto(punto: PuntoRoomEntity): Int
 

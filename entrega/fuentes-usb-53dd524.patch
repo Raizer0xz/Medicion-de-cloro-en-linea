@@ -1,0 +1,801 @@
+From 53dd52460e1229454edafea851aefb605ff2d222 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Omar=20Pi=C3=B1a?= <oma.pina@duocuc.cl>
+Date: Mon, 14 Dec 2026 15:25:15 -0300
+Subject: [PATCH] fix(android): conserva historial en Room y valida la gestion
+ de puntos
+
+---
+ README.md                                     |  8 +--
+ .../CloroRoomMigrationInstrumentedTest.kt     |  1 +
+ .../ExampleInstrumentedTest.kt                |  4 +-
+ .../PuntoRoomDaoInstrumentedTest.kt           | 35 +++++++++++++
+ .../debug/res/xml/debug_network_security.xml  |  4 +-
+ .../data/local/room/CloroRoomDatabase.kt      | 24 ++++++++-
+ .../data/local/room/CloroRoomEntities.kt      | 15 ++++++
+ .../data/local/room/HistorialRemotoCache.kt   | 51 +++++++++++++++++++
+ .../data/local/room/PuntoRoomDao.kt           | 19 +++++++
+ .../domain/model/ValidacionPunto.kt           | 31 +++++++++++
+ .../ui/notifications/NotificacionesCloro.kt   | 13 ++++-
+ .../ui/screens/GestionPuntosScreen.kt         | 25 ++++++---
+ .../ui/screens/RecuperacionClaveDialog.kt     |  4 +-
+ .../ui/viewmodels/GestionPuntosViewModel.kt   | 47 ++++++++++++++++-
+ .../ui/viewmodels/HistorialViewModel.kt       | 50 ++++++++++++++----
+ .../ui/viewmodels/UsuarioViewModel.kt         | 28 ++++++----
+ .../FlujosMedicionViewModelsTest.kt           | 19 ++++++-
+ ...suarioGestionPuntosYClimaViewModelsTest.kt | 10 ++--
+ .../ValidacionPuntoTest.kt                    | 30 +++++++++++
+ 19 files changed, 372 insertions(+), 46 deletions(-)
+ create mode 100644 app/src/main/java/com/example/medicindecloroenlnea/data/local/room/HistorialRemotoCache.kt
+ create mode 100644 app/src/main/java/com/example/medicindecloroenlnea/domain/model/ValidacionPunto.kt
+ create mode 100644 app/src/test/java/com/example/medicindecloroenlnea/ValidacionPuntoTest.kt
+
+diff --git a/README.md b/README.md
+index eb2aa5fc5b12e414dbba7da93bd3d4d2e303a236..b15d8065660017229cfd77bba7c56a7b27f21a84 100644
+--- a/README.md
++++ b/README.md
+@@ -22,6 +22,8 @@ las contribuciones del equipo y las ramas preparadas para la entrega.
+ 5. Si la conexión falla durante el guardado, reintenta con el mismo valor.
+    Android conserva la clave de solicitud hasta recibir la confirmación del servidor.
+ 
++En modo conectado, cada historial remoto se guarda en Room por usuario y punto. Si el servidor no responde, se muestra la ultima copia sincronizada con un aviso de desconexion.
++
+ La sesión JWT se mantiene en memoria. Usa **Cerrar sesión** para cambiar de cuenta.
+ En **Perfil** puedes actualizar tu nombre y dirección. También puedes generar un
+ código de recuperación con tu contraseña actual. Guárdalo antes de cerrar sesión.
+@@ -119,7 +121,7 @@ adb install -r .\entrega\MedicionCloro-USB.apk
+ 
+ El APK de evaluación usa el identificador
+ `com.example.medicindecloroenlnea.usb` para poder coexistir con el APK Debug.
+-Usa datos de demostración al verificar el flujo local por USB.
++El APK se conecta al backend y usa los datos de demostracion configurados en la API. No activa el modo SQLite local.
+ 
+ Para generar y verificar el APK firmado desde PowerShell en Windows:
+ 
+@@ -154,9 +156,7 @@ cobertura de líneas en los paquetes de dominio, ViewModels y repositorios.
+ El informe completo de la variante Debug se genera en
+ `app/build/reports/coverage/test/debug/index.html`.
+ 
+-La verificación de entrega registró 88,05 % de cobertura (1.068 de 1.213 líneas).
+-También pasaron 36 pruebas unitarias de Android, cuatro pruebas instrumentadas
+-en Android 16 y 16 pruebas del backend.
++Verificacion del 12 de diciembre de 2026: 86,17 % de cobertura de logica Android (1.109/1.287 lineas), 40 pruebas unitarias Android, 5 instrumentadas en Android 16 y 18 pruebas backend. JaCoCo backend: 92,02 % (519/564 lineas).
+ 
+ ## Entrega en AVA
+ 
+diff --git a/app/src/androidTest/java/com/example/medicindecloroenlnea/CloroRoomMigrationInstrumentedTest.kt b/app/src/androidTest/java/com/example/medicindecloroenlnea/CloroRoomMigrationInstrumentedTest.kt
+index ca79e2260a5770591839ca9b5669ef1d74a7dc72..91e21331a4443dab36fe6c9abb46774ff3a4ee71 100644
+--- a/app/src/androidTest/java/com/example/medicindecloroenlnea/CloroRoomMigrationInstrumentedTest.kt
++++ b/app/src/androidTest/java/com/example/medicindecloroenlnea/CloroRoomMigrationInstrumentedTest.kt
+@@ -130,6 +130,7 @@ class CloroRoomMigrationInstrumentedTest {
+         )
+             .addMigrations(CloroRoomDatabase.MIGRATION_1_2)
+             .addMigrations(CloroRoomDatabase.MIGRATION_2_3)
++            .addMigrations(CloroRoomDatabase.MIGRATION_3_4)
+             .allowMainThreadQueries()
+             .build()
+ 
+diff --git a/app/src/androidTest/java/com/example/medicindecloroenlnea/ExampleInstrumentedTest.kt b/app/src/androidTest/java/com/example/medicindecloroenlnea/ExampleInstrumentedTest.kt
+index 5fabb18258b731f0b508449a3b2d6f9e109d0477..4b68d41ef7412bf905d6b37818a16f0ba74d85c4 100644
+--- a/app/src/androidTest/java/com/example/medicindecloroenlnea/ExampleInstrumentedTest.kt
++++ b/app/src/androidTest/java/com/example/medicindecloroenlnea/ExampleInstrumentedTest.kt
+@@ -19,6 +19,6 @@ class ExampleInstrumentedTest {
+     fun useAppContext() {
+         // Context of the app under test.
+         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
+-        assertEquals("com.example.medicindecloroenlnea", appContext.packageName)
++        assertEquals(BuildConfig.APPLICATION_ID, appContext.packageName)
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/app/src/androidTest/java/com/example/medicindecloroenlnea/PuntoRoomDaoInstrumentedTest.kt b/app/src/androidTest/java/com/example/medicindecloroenlnea/PuntoRoomDaoInstrumentedTest.kt
+index a017506b776a58ff293275bed7b701328a60da03..b13c7067da13445b764cd984da27a35ee1157e96 100644
+--- a/app/src/androidTest/java/com/example/medicindecloroenlnea/PuntoRoomDaoInstrumentedTest.kt
++++ b/app/src/androidTest/java/com/example/medicindecloroenlnea/PuntoRoomDaoInstrumentedTest.kt
+@@ -7,6 +7,7 @@ import com.example.medicindecloroenlnea.data.local.room.AlertaRoomEntity
+ import com.example.medicindecloroenlnea.data.local.room.CloroRoomDatabase
+ import com.example.medicindecloroenlnea.data.local.room.GranjaRoomEntity
+ import com.example.medicindecloroenlnea.data.local.room.MedicionRoomEntity
++import com.example.medicindecloroenlnea.data.local.room.MedicionRemotaCacheEntity
+ import com.example.medicindecloroenlnea.data.local.room.PuntoRoomEntity
+ import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.runBlocking
+@@ -18,6 +19,40 @@ import org.junit.runner.RunWith
+ 
+ @RunWith(AndroidJUnit4::class)
+ class PuntoRoomDaoInstrumentedTest {
++    @Test
++    fun reemplazaHistorialOfflinePorUsuarioYSinMezclarPuntos() = runBlocking {
++        val context = InstrumentationRegistry.getInstrumentation().targetContext
++        val database = Room.inMemoryDatabaseBuilder(context, CloroRoomDatabase::class.java)
++            .allowMainThreadQueries()
++            .build()
++        try {
++            val dao = database.puntoDao()
++            dao.reemplazarHistorialRemoto(
++                usuarioId = 7,
++                puntoId = 5,
++                mediciones = listOf(
++                    MedicionRemotaCacheEntity(7, 5, 21, 4.25, "2026-12-01T10:00:00", "NORMAL", null),
++                    MedicionRemotaCacheEntity(7, 5, 22, 2.50, "2026-12-02T10:00:00", "ADVERTENCIA", "INSUFICIENTE")
++                )
++            )
++            dao.reemplazarHistorialRemoto(
++                usuarioId = 8,
++                puntoId = 5,
++                mediciones = listOf(
++                    MedicionRemotaCacheEntity(8, 5, 23, 5.0, "2026-12-02T11:00:00", "NORMAL", null)
++                )
++            )
++
++            assertEquals(listOf(22, 21), dao.obtenerHistorialRemoto(7, 5).map { it.medicionId })
++            assertEquals(listOf(23), dao.obtenerHistorialRemoto(8, 5).map { it.medicionId })
++            dao.reemplazarHistorialRemoto(7, 5, emptyList())
++            assertTrue(dao.obtenerHistorialRemoto(7, 5).isEmpty())
++            assertEquals(1, dao.obtenerHistorialRemoto(8, 5).size)
++        } finally {
++            database.close()
++        }
++    }
++
+     @Test
+     fun creaActualizaLeeYProtegePuntosConHistorial() = runBlocking {
+         val context = InstrumentationRegistry.getInstrumentation().targetContext
+diff --git a/app/src/debug/res/xml/debug_network_security.xml b/app/src/debug/res/xml/debug_network_security.xml
+index 381f1d1813635254cbd289e6dc11d30135f24537..a197a305fb7db7d83c979a43be872b2938451772 100644
+--- a/app/src/debug/res/xml/debug_network_security.xml
++++ b/app/src/debug/res/xml/debug_network_security.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <network-security-config>
+     <domain-config cleartextTrafficPermitted="true">
+-        <domain>10.0.2.2</domain>
+-        <domain>localhost</domain>
++        <domain includeSubdomains="false">10.0.2.2</domain>
++        <domain includeSubdomains="false">localhost</domain>
+     </domain-config>
+ </network-security-config>
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/CloroRoomDatabase.kt b/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/CloroRoomDatabase.kt
+index 8123305fa2ec8adcff1f5c7e0b0b7243b8f4430e..9cfc9fee3c031777283940d4f839dc7b92b311b4 100644
+--- a/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/CloroRoomDatabase.kt
++++ b/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/CloroRoomDatabase.kt
+@@ -14,9 +14,10 @@ import com.example.medicindecloroenlnea.data.local.CloroLocalDatabase
+         GranjaRoomEntity::class,
+         PuntoRoomEntity::class,
+         MedicionRoomEntity::class,
++        MedicionRemotaCacheEntity::class,
+         AlertaRoomEntity::class
+     ],
+-    version = 3,
++    version = 4,
+     exportSchema = false
+ )
+ abstract class CloroRoomDatabase : RoomDatabase() {
+@@ -35,6 +36,26 @@ abstract class CloroRoomDatabase : RoomDatabase() {
+             }
+         }
+ 
++        internal val MIGRATION_3_4 = object : Migration(3, 4) {
++            override fun migrate(db: SupportSQLiteDatabase) {
++                db.execSQL(
++                    """CREATE TABLE mediciones_remotas (
++                        usuario_id INTEGER NOT NULL,
++                        punto_id INTEGER NOT NULL,
++                        medicion_id INTEGER NOT NULL,
++                        nivel_cloro REAL NOT NULL,
++                        fecha_hora TEXT NOT NULL,
++                        estado TEXT NOT NULL,
++                        direccion TEXT,
++                        PRIMARY KEY(usuario_id, punto_id, medicion_id)
++                    )""".trimIndent()
++                )
++                db.execSQL(
++                    "CREATE INDEX idx_cache_historial ON mediciones_remotas(usuario_id, punto_id, fecha_hora)"
++                )
++            }
++        }
++
+         @Volatile
+         private var instance: CloroRoomDatabase? = null
+ 
+@@ -47,6 +68,7 @@ abstract class CloroRoomDatabase : RoomDatabase() {
+                 )
+                     .addMigrations(MIGRATION_1_2)
+                     .addMigrations(MIGRATION_2_3)
++                    .addMigrations(MIGRATION_3_4)
+                     .build()
+                     .also { instance = it }
+             }
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/CloroRoomEntities.kt b/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/CloroRoomEntities.kt
+index 2c290e9e895d42c4e97c9c26a26840a318b90810..c12ac1101b67c8098b92bc6c0e3df78d09c91b5f 100644
+--- a/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/CloroRoomEntities.kt
++++ b/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/CloroRoomEntities.kt
+@@ -66,6 +66,21 @@ data class MedicionRoomEntity(
+     @ColumnInfo(name = "usuario_id") val usuarioId: Long? = null
+ )
+ 
++@Entity(
++    tableName = "mediciones_remotas",
++    primaryKeys = ["usuario_id", "punto_id", "medicion_id"],
++    indices = [Index(value = ["usuario_id", "punto_id", "fecha_hora"], name = "idx_cache_historial")]
++)
++data class MedicionRemotaCacheEntity(
++    @ColumnInfo(name = "usuario_id") val usuarioId: Long,
++    @ColumnInfo(name = "punto_id") val puntoId: Int,
++    @ColumnInfo(name = "medicion_id") val medicionId: Int,
++    @ColumnInfo(name = "nivel_cloro") val nivelCloro: Double,
++    @ColumnInfo(name = "fecha_hora") val fechaHora: String,
++    val estado: String,
++    val direccion: String?
++)
++
+ @Entity(
+     tableName = "alertas",
+     indices = [
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/HistorialRemotoCache.kt b/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/HistorialRemotoCache.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8a8904b5e94eddd579e187cbdf59bb40c3a21281
+--- /dev/null
++++ b/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/HistorialRemotoCache.kt
+@@ -0,0 +1,51 @@
++package com.example.medicindecloroenlnea.data.local.room
++
++import android.content.Context
++import com.example.medicindecloroenlnea.domain.model.DireccionDesviacion
++import com.example.medicindecloroenlnea.domain.model.EstadoCloro
++import com.example.medicindecloroenlnea.domain.model.Medicion
++
++interface HistorialRemotoCache {
++    suspend fun reemplazar(usuarioId: Long, puntoId: Int, mediciones: List<Medicion>)
++    suspend fun obtener(usuarioId: Long, puntoId: Int): List<Medicion>
++}
++
++object HistorialRemotoCacheVacio : HistorialRemotoCache {
++    override suspend fun reemplazar(usuarioId: Long, puntoId: Int, mediciones: List<Medicion>) = Unit
++    override suspend fun obtener(usuarioId: Long, puntoId: Int): List<Medicion> = emptyList()
++}
++
++class RoomHistorialRemotoCache(context: Context) : HistorialRemotoCache {
++    private val dao = CloroRoomDatabase.getInstance(context).puntoDao()
++
++    override suspend fun reemplazar(usuarioId: Long, puntoId: Int, mediciones: List<Medicion>) {
++        dao.reemplazarHistorialRemoto(
++            usuarioId,
++            puntoId,
++            mediciones.map { medicion ->
++                MedicionRemotaCacheEntity(
++                    usuarioId = usuarioId,
++                    puntoId = puntoId,
++                    medicionId = medicion.id,
++                    nivelCloro = medicion.nivelCloro,
++                    fechaHora = medicion.fechaHora,
++                    estado = medicion.estado.name,
++                    direccion = medicion.direccion?.name
++                )
++            }
++        )
++    }
++
++    override suspend fun obtener(usuarioId: Long, puntoId: Int): List<Medicion> =
++        dao.obtenerHistorialRemoto(usuarioId, puntoId).map { cache ->
++            Medicion(
++                id = cache.medicionId,
++                puntoId = cache.puntoId,
++                nivelCloro = cache.nivelCloro,
++                fechaHora = cache.fechaHora,
++                estado = runCatching { EstadoCloro.valueOf(cache.estado) }.getOrDefault(EstadoCloro.NORMAL),
++                direccion = cache.direccion?.let { runCatching { DireccionDesviacion.valueOf(it) }.getOrNull() },
++                sincronizada = true
++            )
++        }
++}
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/PuntoRoomDao.kt b/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/PuntoRoomDao.kt
+index 34bfbe34cf62a71e83fd6e3ca91ee7cf3d003e7a..e39040a13b983d558cc6af22d65ff31f7ba0281a 100644
+--- a/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/PuntoRoomDao.kt
++++ b/app/src/main/java/com/example/medicindecloroenlnea/data/local/room/PuntoRoomDao.kt
+@@ -11,6 +11,25 @@ import kotlinx.coroutines.flow.Flow
+ 
+ @Dao
+ interface PuntoRoomDao {
++    @Query("DELETE FROM mediciones_remotas WHERE usuario_id = :usuarioId AND punto_id = :puntoId")
++    suspend fun borrarHistorialRemoto(usuarioId: Long, puntoId: Int)
++
++    @Insert(onConflict = OnConflictStrategy.REPLACE)
++    suspend fun insertarHistorialRemoto(mediciones: List<MedicionRemotaCacheEntity>)
++
++    @Transaction
++    suspend fun reemplazarHistorialRemoto(
++        usuarioId: Long,
++        puntoId: Int,
++        mediciones: List<MedicionRemotaCacheEntity>
++    ) {
++        borrarHistorialRemoto(usuarioId, puntoId)
++        if (mediciones.isNotEmpty()) insertarHistorialRemoto(mediciones)
++    }
++
++    @Query("SELECT * FROM mediciones_remotas WHERE usuario_id = :usuarioId AND punto_id = :puntoId ORDER BY fecha_hora DESC, medicion_id DESC")
++    suspend fun obtenerHistorialRemoto(usuarioId: Long, puntoId: Int): List<MedicionRemotaCacheEntity>
++
+     @Insert(onConflict = OnConflictStrategy.IGNORE)
+     suspend fun insertarGranja(granja: GranjaRoomEntity)
+ 
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/domain/model/ValidacionPunto.kt b/app/src/main/java/com/example/medicindecloroenlnea/domain/model/ValidacionPunto.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..09515729c94f089b34d20263bea9586a4a1b6a60
+--- /dev/null
++++ b/app/src/main/java/com/example/medicindecloroenlnea/domain/model/ValidacionPunto.kt
+@@ -0,0 +1,31 @@
++package com.example.medicindecloroenlnea.domain.model
++
++object ValidacionPunto {
++    fun validar(
++        nombre: String,
++        codigo: String,
++        galpon: String,
++        tipo: String,
++        nivelInicialTexto: String,
++        validarNivelInicial: Boolean
++    ): Map<String, String> = buildMap {
++        val nombreLimpio = nombre.trim()
++        val codigoLimpio = codigo.trim()
++        val galponLimpio = galpon.trim()
++        val tipoLimpio = tipo.trim()
++        if (nombreLimpio.isEmpty()) put("nombre", "Ingresa el nombre del punto.")
++        else if (nombreLimpio.length > 100) put("nombre", "Usa hasta 100 caracteres.")
++        if (codigoLimpio.isEmpty()) put("codigo", "Ingresa el código del punto.")
++        else if (codigoLimpio.length > 30) put("codigo", "Usa hasta 30 caracteres.")
++        if (galponLimpio.isEmpty()) put("galpon", "Ingresa el galpón o área.")
++        else if (galponLimpio.length > 100) put("galpon", "Usa hasta 100 caracteres.")
++        if (tipoLimpio.isEmpty()) put("tipo", "Ingresa el tipo de punto.")
++        else if (tipoLimpio.length > 50) put("tipo", "Usa hasta 50 caracteres.")
++        if (validarNivelInicial) {
++            val nivel = nivelInicialTexto.replace(',', '.').toDoubleOrNull()
++            if (nivel == null || !nivel.isFinite() || nivel !in 0.0..20.0) {
++                put("nivelInicial", "Ingresa un nivel entre 0 y 20 mg/L.")
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/ui/notifications/NotificacionesCloro.kt b/app/src/main/java/com/example/medicindecloroenlnea/ui/notifications/NotificacionesCloro.kt
+index 3e7270c4ece3ed32a535a7232e37cb799f705708..394512e029b015b123ff44e24823e918ba8aac03 100644
+--- a/app/src/main/java/com/example/medicindecloroenlnea/ui/notifications/NotificacionesCloro.kt
++++ b/app/src/main/java/com/example/medicindecloroenlnea/ui/notifications/NotificacionesCloro.kt
+@@ -45,7 +45,18 @@ object NotificacionesCloro {
+             .setPriority(NotificationCompat.PRIORITY_HIGH)
+             .setAutoCancel(true)
+             .build()
+-        NotificationManagerCompat.from(context).notify(id, notification)
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
++            ContextCompat.checkSelfPermission(
++                context,
++                Manifest.permission.POST_NOTIFICATIONS
++            ) != PackageManager.PERMISSION_GRANTED
++        ) return
++
++        try {
++            NotificationManagerCompat.from(context).notify(id, notification)
++        } catch (_: SecurityException) {
++            // El usuario puede revocar el permiso entre la comprobación y el envío.
++        }
+     }
+ 
+     @Composable
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/ui/screens/GestionPuntosScreen.kt b/app/src/main/java/com/example/medicindecloroenlnea/ui/screens/GestionPuntosScreen.kt
+index 8c27ae3e293b11a9f6b1b266ad8c8529d65355a2..daaf1ca1cf46ba2c9bf7033134f8500295b92911 100644
+--- a/app/src/main/java/com/example/medicindecloroenlnea/ui/screens/GestionPuntosScreen.kt
++++ b/app/src/main/java/com/example/medicindecloroenlnea/ui/screens/GestionPuntosScreen.kt
+@@ -138,7 +138,9 @@ fun GestionPuntosScreen(
+             error = state.error,
+             solicitarNivelInicial = token == null,
+             guardando = state.guardando,
++            erroresCampos = state.erroresCampos,
+             onDismiss = { mostrarFormulario = false },
++            onCampoEditado = viewModel::limpiarErrorCampo,
+             onGuardar = { puntoId, granjaId, nombre, codigo, galpon, tipo, nivel ->
+                 viewModel.guardar(
+                     puntoId,
+@@ -212,7 +214,9 @@ private fun PuntoFormDialog(
+     error: String?,
+     solicitarNivelInicial: Boolean,
+     guardando: Boolean,
++    erroresCampos: Map<String, String>,
+     onDismiss: () -> Unit,
++    onCampoEditado: (String) -> Unit,
+     onGuardar: (Int?, Int, String, String, String, String, String) -> Unit
+ ) {
+     var granjaId by rememberSaveable(punto?.id, granjaInicial) {
+@@ -242,15 +246,19 @@ private fun PuntoFormDialog(
+                         )
+                     }
+                 }
+-                CampoPunto(nombre, { nombre = it }, "Nombre")
+-                CampoPunto(codigo, { codigo = it }, "Código")
+-                CampoPunto(galpon, { galpon = it }, "Galpón o área")
+-                CampoPunto(tipo, { tipo = it }, "Tipo de punto")
++                CampoPunto(nombre, { nombre = it; onCampoEditado("nombre") }, "Nombre", erroresCampos["nombre"])
++                CampoPunto(codigo, { codigo = it; onCampoEditado("codigo") }, "Código", erroresCampos["codigo"])
++                CampoPunto(galpon, { galpon = it; onCampoEditado("galpon") }, "Galpón o área", erroresCampos["galpon"])
++                CampoPunto(tipo, { tipo = it; onCampoEditado("tipo") }, "Tipo de punto", erroresCampos["tipo"])
+                 if (punto == null && solicitarNivelInicial) {
+                     OutlinedTextField(
+                         value = nivelInicial,
+-                        onValueChange = { nivelInicial = it.replace(',', '.') },
++                        onValueChange = { nivelInicial = it.replace(',', '.'); onCampoEditado("nivelInicial") },
+                         label = { Text("Medición inicial (mg/L)") },
++                        isError = erroresCampos["nivelInicial"] != null,
++                        supportingText = erroresCampos["nivelInicial"]?.let { error ->
++                            { Text(error, color = MaterialTheme.colorScheme.error) }
++                        },
+                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                         modifier = Modifier.fillMaxWidth()
+                     )
+@@ -292,12 +300,17 @@ private fun PuntoFormDialog(
+ private fun CampoPunto(
+     value: String,
+     onValueChange: (String) -> Unit,
+-    label: String
++    label: String,
++    errorMessage: String?
+ ) {
+     OutlinedTextField(
+         value = value,
+         onValueChange = onValueChange,
+         label = { Text(label) },
++        isError = errorMessage != null,
++        supportingText = errorMessage?.let { error ->
++            { Text(error, color = MaterialTheme.colorScheme.error) }
++        },
+         modifier = Modifier.fillMaxWidth(),
+         singleLine = true
+     )
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/ui/screens/RecuperacionClaveDialog.kt b/app/src/main/java/com/example/medicindecloroenlnea/ui/screens/RecuperacionClaveDialog.kt
+index ac2a50ddb638d3f766210cd8887463e4587dc721..33c45385f4bf7a71f5c78519dbf012a5983c05aa 100644
+--- a/app/src/main/java/com/example/medicindecloroenlnea/ui/screens/RecuperacionClaveDialog.kt
++++ b/app/src/main/java/com/example/medicindecloroenlnea/ui/screens/RecuperacionClaveDialog.kt
+@@ -55,12 +55,14 @@ internal fun RecuperacionClaveDialog(
+                             Text("Un código nuevo invalida cualquier código anterior.")
+                         } else {
+                             Text("Usa el código de un solo uso que guardaste desde tu perfil.")
+-                            CampoValidado(correo, { correo = it }, "Correo electrónico", Icons.Default.Email)
++                            CampoValidado(correo, { correo = it }, "Correo electrónico", Icons.Default.Email, errorMessage = estado.errorCorreo)
+                             CampoValidado(codigo, { codigo = it }, "Código de recuperación", Icons.Default.Lock,
++                                errorMessage = estado.errorCodigo,
+                                 visualTransformation = PasswordVisualTransformation())
+                         }
+                         CampoValidado(clave, { clave = it },
+                             if (generar) "Contraseña actual" else "Contraseña nueva", Icons.Default.Lock,
++                            errorMessage = estado.errorClave,
+                             visualTransformation = PasswordVisualTransformation())
+                         estado.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                     }
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/GestionPuntosViewModel.kt b/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/GestionPuntosViewModel.kt
+index d19a52d1fe316ba6fa9fe232dd70fb4fcf548b69..297e7b139b77abcbc7491d97893f6f8a0ec3ba06 100644
+--- a/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/GestionPuntosViewModel.kt
++++ b/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/GestionPuntosViewModel.kt
+@@ -12,6 +12,7 @@ import com.example.medicindecloroenlnea.domain.model.Granja
+ import com.example.medicindecloroenlnea.domain.model.PuntoMedicion
+ import com.example.medicindecloroenlnea.domain.model.RolUsuario
+ import com.example.medicindecloroenlnea.domain.model.UsuarioUiState
++import com.example.medicindecloroenlnea.domain.model.ValidacionPunto
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.StateFlow
+@@ -28,7 +29,8 @@ data class GestionPuntosUiState(
+     val sinPermiso: Boolean = false,
+     val mensaje: String? = null,
+     val guardando: Boolean = false,
+-    val error: String? = null
++    val error: String? = null,
++    val erroresCampos: Map<String, String> = emptyMap()
+ )
+ 
+ class GestionPuntosViewModel internal constructor(
+@@ -100,6 +102,15 @@ class GestionPuntosViewModel internal constructor(
+         onCompleted: (Boolean) -> Unit
+     ) {
+         val autorizacion = token
++        val errores = ValidacionPunto.validar(
++            nombre, codigo, galpon, tipo, nivelInicialTexto,
++            validarNivelInicial = puntoId == null && autorizacion == null
++        )
++        _uiState.update { it.copy(erroresCampos = errores, error = null, mensaje = null) }
++        if (errores.isNotEmpty()) {
++            onCompleted(false)
++            return
++        }
+         if (autorizacion != null) {
+             guardarRemoto(autorizacion, puntoId, granjaId, nombre, codigo, galpon, tipo, onCompleted)
+             return
+@@ -262,6 +273,38 @@ class GestionPuntosViewModel internal constructor(
+     }
+ 
+     fun limpiarMensajes() {
+-        _uiState.update { it.copy(mensaje = null, error = null) }
++        _uiState.update { it.copy(mensaje = null, error = null, erroresCampos = emptyMap()) }
++    }
++
++    fun limpiarErrorCampo(campo: String) {
++        _uiState.update { it.copy(erroresCampos = it.erroresCampos - campo) }
++    }
++
++    private fun validarCampos(
++        nombre: String,
++        codigo: String,
++        galpon: String,
++        tipo: String,
++        nivelInicialTexto: String,
++        validarNivelInicial: Boolean
++    ): Map<String, String> = buildMap {
++        val nombreLimpio = nombre.trim()
++        val codigoLimpio = codigo.trim()
++        val galponLimpio = galpon.trim()
++        val tipoLimpio = tipo.trim()
++        if (nombreLimpio.isEmpty()) put("nombre", "Ingresa el nombre del punto.")
++        else if (nombreLimpio.length > 100) put("nombre", "Usa hasta 100 caracteres.")
++        if (codigoLimpio.isEmpty()) put("codigo", "Ingresa el código del punto.")
++        else if (codigoLimpio.length > 30) put("codigo", "Usa hasta 30 caracteres.")
++        if (galponLimpio.isEmpty()) put("galpon", "Ingresa el galpón o área.")
++        else if (galponLimpio.length > 100) put("galpon", "Usa hasta 100 caracteres.")
++        if (tipoLimpio.isEmpty()) put("tipo", "Ingresa el tipo de punto.")
++        else if (tipoLimpio.length > 50) put("tipo", "Usa hasta 50 caracteres.")
++        if (validarNivelInicial) {
++            val nivel = nivelInicialTexto.replace(',', '.').toDoubleOrNull()
++            if (nivel == null || !nivel.isFinite() || nivel !in 0.0..20.0) {
++                put("nivelInicial", "Ingresa un nivel entre 0 y 20 mg/L.")
++            }
++        }
+     }
+ }
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/HistorialViewModel.kt b/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/HistorialViewModel.kt
+index 5e88cba92ad6c3a4d5d2379dd1c6ccdd820a0722..6046fda4607c719ca66b18c4a25040c5a444b7c8 100644
+--- a/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/HistorialViewModel.kt
++++ b/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/HistorialViewModel.kt
+@@ -4,6 +4,9 @@ import android.app.Application
+ import androidx.lifecycle.AndroidViewModel
+ import androidx.lifecycle.viewModelScope
+ import com.example.medicindecloroenlnea.data.local.SolicitudesMedicion
++import com.example.medicindecloroenlnea.data.local.room.HistorialRemotoCache
++import com.example.medicindecloroenlnea.data.local.room.HistorialRemotoCacheVacio
++import com.example.medicindecloroenlnea.data.local.room.RoomHistorialRemotoCache
+ import com.example.medicindecloroenlnea.data.repository.CloroRemotoRepository
+ import com.example.medicindecloroenlnea.data.repository.LocalCloroRepository
+ import com.example.medicindecloroenlnea.data.repository.ResultadoApi
+@@ -33,10 +36,12 @@ class HistorialViewModel internal constructor(
+     application: Application,
+     private val remoto: CloroRemotoRepository,
+     repositorioLocal: () -> LocalCloroRepository,
+-    solicitudesLocales: () -> SolicitudesMedicion
++    solicitudesLocales: () -> SolicitudesMedicion,
++    private val cacheRemoto: HistorialRemotoCache = HistorialRemotoCacheVacio
+ ) : AndroidViewModel(application) {
+     constructor(application: Application) : this(application, CloroRemotoRepository(),
+-        { LocalCloroRepository(application) }, { SolicitudesMedicion(application) })
++        { LocalCloroRepository(application) }, { SolicitudesMedicion(application) },
++        RoomHistorialRemotoCache(application))
+ 
+     private val repository by lazy(repositorioLocal)
+     private val solicitudes by lazy(solicitudesLocales)
+@@ -111,10 +116,34 @@ class HistorialViewModel internal constructor(
+         _uiState.update { it.copy(cargando = true, errorCarga = null) }
+         jobMediciones = viewModelScope.launch {
+             when (val resultado = remoto.historial(autorizacion, id)) {
+-                is ResultadoApi.Exito ->
+-                    _uiState.update { it.copy(mediciones = resultado.valor, cargando = false) }
+-                is ResultadoApi.Error ->
+-                    _uiState.update { it.copy(errorCarga = resultado.mensaje, cargando = false) }
++                is ResultadoApi.Exito -> {
++                    val advertenciaCache = runCatching {
++                        cacheRemoto.reemplazar(usuarioId ?: return@runCatching, id, resultado.valor)
++                    }.exceptionOrNull()
++                    _uiState.update {
++                        it.copy(
++                            mediciones = resultado.valor,
++                            cargando = false,
++                            errorCarga = advertenciaCache?.let {
++                                "Historial cargado, pero no se pudo guardar la copia sin conexión."
++                            }
++                        )
++                    }
++                }
++                is ResultadoApi.Error -> {
++                    val copia = runCatching {
++                        usuarioId?.let { cacheRemoto.obtener(it, id) }.orEmpty()
++                    }.getOrDefault(emptyList())
++                    _uiState.update {
++                        it.copy(
++                            mediciones = copia,
++                            cargando = false,
++                            errorCarga = if (copia.isNotEmpty()) {
++                                "Sin conexión. Se muestra la última copia guardada en este dispositivo."
++                            } else resultado.mensaje
++                        )
++                    }
++                }
+             }
+         }
+     }
+@@ -187,11 +216,12 @@ class HistorialViewModel internal constructor(
+                 is ResultadoApi.Exito -> {
+                     solicitudes.cerrar(solicitud)
+                     jobMediciones?.cancel()
++                    val historialActualizado = listOf(resultado.valor) + _uiState.value.mediciones.filter { item ->
++                        item.id != resultado.valor.id
++                    }
++                    runCatching { cacheRemoto.reemplazar(idUsuario, puntoId, historialActualizado) }
+                     _uiState.update {
+-                        val mediciones = listOf(resultado.valor) + it.mediciones.filter { item ->
+-                            item.id != resultado.valor.id
+-                        }
+-                        it.copy(guardando = false, cargando = false, mediciones = mediciones,
++                        it.copy(guardando = false, cargando = false, mediciones = historialActualizado,
+                             medicionConfirmada = resultado.valor)
+                     }
+                     recargar()
+diff --git a/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/UsuarioViewModel.kt b/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/UsuarioViewModel.kt
+index 8482376521dfa75defd6f4d46ff305aeef486ff4..ee25b0c39a00df34bb8dd7f9691290e9ad891cc7 100644
+--- a/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/UsuarioViewModel.kt
++++ b/app/src/main/java/com/example/medicindecloroenlnea/ui/viewmodels/UsuarioViewModel.kt
+@@ -170,7 +170,7 @@ class UsuarioViewModel internal constructor(
+     fun crearCodigoRecuperacion(clave: String) {
+         val autorizacion = _token.value ?: return
+         if (clave.isBlank() || clave.encodeToByteArray().size > 72) {
+-            _recuperacion.value = RecuperacionUiState(error = "Ingresa tu contraseña actual.")
++            _recuperacion.value = RecuperacionUiState(errorClave = "Ingresa tu contrasena actual, con hasta 72 bytes.")
+             return
+         }
+         ejecutarRecuperacion {
+@@ -182,15 +182,18 @@ class UsuarioViewModel internal constructor(
+     }
+ 
+     fun recuperarClave(correo: String, codigo: String, clave: String) {
+-        val error = when {
+-            !ValidacionFormulario.validarCorreo(correo) -> ValidacionFormulario.MENSAJE_CORREO_INVALIDO
+-            !codigo.trim().matches(Regex("[A-Za-z0-9_-]{32}")) -> "Ingresa el código de recuperación completo."
+-            clave.isBlank() || clave.length < 8 || clave.encodeToByteArray().size > 72 ->
+-                "Ingresa una contraseña de al menos 8 caracteres y hasta 72 bytes."
+-            else -> null
+-        }
+-        if (error != null) {
+-            _recuperacion.value = RecuperacionUiState(error = error)
++        val errorCorreo = ValidacionFormulario.MENSAJE_CORREO_INVALIDO
++            .takeUnless { ValidacionFormulario.validarCorreo(correo) }
++        val errorCodigo = "Ingresa el codigo de recuperacion completo."
++            .takeUnless { codigo.trim().matches(Regex("[A-Za-z0-9_-]{32}")) }
++        val errorClave = "Usa entre 8 y 72 bytes para la contrasena."
++            .takeUnless { clave.length >= 8 && clave.encodeToByteArray().size <= 72 }
++        if (errorCorreo != null || errorCodigo != null || errorClave != null) {
++            _recuperacion.value = RecuperacionUiState(
++                errorCorreo = errorCorreo,
++                errorCodigo = errorCodigo,
++                errorClave = errorClave
++            )
+             return
+         }
+         ejecutarRecuperacion {
+@@ -288,5 +291,8 @@ data class RecuperacionUiState(
+     val procesando: Boolean = false,
+     val codigo: String? = null,
+     val completada: Boolean = false,
+-    val error: String? = null
++    val error: String? = null,
++    val errorCorreo: String? = null,
++    val errorCodigo: String? = null,
++    val errorClave: String? = null
+ )
+diff --git a/app/src/test/java/com/example/medicindecloroenlnea/FlujosMedicionViewModelsTest.kt b/app/src/test/java/com/example/medicindecloroenlnea/FlujosMedicionViewModelsTest.kt
+index 2ae3e9406d6fab0cf989464bf7e747f9a1b03a74..69e56fdf39c3af10d870e7a0b898387d12fc3e1e 100644
+--- a/app/src/test/java/com/example/medicindecloroenlnea/FlujosMedicionViewModelsTest.kt
++++ b/app/src/test/java/com/example/medicindecloroenlnea/FlujosMedicionViewModelsTest.kt
+@@ -4,6 +4,7 @@ import android.app.Application
+ import com.example.medicindecloroenlnea.data.local.AlertaLocal
+ import com.example.medicindecloroenlnea.data.local.SolicitudMedicion
+ import com.example.medicindecloroenlnea.data.local.SolicitudesMedicion
++import com.example.medicindecloroenlnea.data.local.room.HistorialRemotoCache
+ import com.example.medicindecloroenlnea.data.repository.CloroRemotoRepository
+ import com.example.medicindecloroenlnea.data.repository.GestionPuntosRepository
+ import com.example.medicindecloroenlnea.data.repository.LocalCloroRepository
+@@ -128,6 +129,22 @@ class FlujosMedicionViewModelsTest {
+         assertEquals("Inválida", vm.uiState.value.errorGuardado)
+     }
+ 
++    @Test fun historialSinRedMuestraLaUltimaCopiaDelUsuarioYDelPunto() = runTest(dispatcher) {
++        val cache = object : HistorialRemotoCache {
++            override suspend fun reemplazar(usuarioId: Long, puntoId: Int, mediciones: List<Medicion>) = Unit
++            override suspend fun obtener(usuarioId: Long, puntoId: Int): List<Medicion> =
++                if (usuarioId == 4L && puntoId == 9) listOf(medicion) else emptyList()
++        }
++        val vm = HistorialViewModel(app, remoto, { local }, { pendientes }, cache)
++        `when`(remoto.historial("jwt", 9)).thenReturn(ResultadoApi.Error("Sin conexión"))
++
++        vm.configurar(9, 4, ids, "jwt")
++
++        assertFalse(vm.uiState.value.cargando)
++        assertEquals(listOf(medicion), vm.uiState.value.mediciones)
++        assertTrue(vm.uiState.value.errorCarga.orEmpty().contains("última copia"))
++    }
++
+     @Test fun historialLocalUsaElEstadoPersistidoSoloAlGuardar() = runTest(dispatcher) {
+         val vm = HistorialViewModel(app, remoto, { local }, { pendientes })
+         `when`(local.obtenerMediciones(9, ids)).thenReturn(flowOf(listOf(medicion)))
+@@ -181,7 +198,7 @@ class FlujosMedicionViewModelsTest {
+         vm.configurar(usuario)
+         assertEquals(listOf(punto), vm.uiState.value.puntos)
+         vm.guardar(null, 7, "P", "E", "G", "T", "inválido") { ok -> assertFalse(ok) }
+-        assertTrue(vm.uiState.value.error.orEmpty().contains("nivel inicial"))
++        assertTrue(vm.uiState.value.erroresCampos.containsKey("nivelInicial"))
+         `when`(gestion.crearPunto(4, usuario.rol, ids, 7, "P", "E", "G", "T", 4.0))
+             .thenReturn(ResultadoGestionPuntos(true, "Creado"))
+         vm.guardar(null, 7, "P", "E", "G", "T", "4,0") { ok -> assertTrue(ok) }
+diff --git a/app/src/test/java/com/example/medicindecloroenlnea/UsuarioGestionPuntosYClimaViewModelsTest.kt b/app/src/test/java/com/example/medicindecloroenlnea/UsuarioGestionPuntosYClimaViewModelsTest.kt
+index 5adc4c008a4727faeac25134fe240fa29747d9b6..347269dcfe7bc6dc7ba4607cc0edecf021fae6df 100644
+--- a/app/src/test/java/com/example/medicindecloroenlnea/UsuarioGestionPuntosYClimaViewModelsTest.kt
++++ b/app/src/test/java/com/example/medicindecloroenlnea/UsuarioGestionPuntosYClimaViewModelsTest.kt
+@@ -127,7 +127,7 @@ class UsuarioGestionPuntosYClimaViewModelsTest {
+         vm.recargarRemoto()
+         assertEquals(listOf(punto), vm.uiState.value.puntos)
+         vm.guardar(9, 7, "", "", "", "", "") { ok -> assertFalse(ok) }
+-        assertNotNull(vm.uiState.value.error)
++        assertEquals(setOf("nombre", "codigo", "galpon", "tipo"), vm.uiState.value.erroresCampos.keys)
+         vm.limpiarMensajes()
+         assertNull(vm.uiState.value.error)
+         Mockito.`when`(remoto.eliminarPunto("jwt", 9)).thenReturn(
+@@ -170,11 +170,11 @@ class UsuarioGestionPuntosYClimaViewModelsTest {
+         val vm = UsuarioViewModel(app, remoto)
+         val codigo = "a".repeat(32)
+         vm.recuperarClave("mal-correo", codigo, "ClaveNueva123")
+-        assertNotNull(vm.recuperacion.value.error)
++        assertNotNull(vm.recuperacion.value.errorCorreo)
+         vm.recuperarClave(perfil.correo, "incompleto", "ClaveNueva123")
+-        assertTrue(vm.recuperacion.value.error.orEmpty().contains("código"))
++        assertNotNull(vm.recuperacion.value.errorCodigo)
+         vm.recuperarClave(perfil.correo, codigo, "123")
+-        assertTrue(vm.recuperacion.value.error.orEmpty().contains("8 caracteres"))
++        assertNotNull(vm.recuperacion.value.errorClave)
+         Mockito.`when`(remoto.recuperarClave(perfil.correo, codigo, "ClaveNueva123")).thenReturn(
+             ResultadoApi.Error("Código inválido"), ResultadoApi.Exito(Unit)
+         )
+@@ -188,7 +188,7 @@ class UsuarioGestionPuntosYClimaViewModelsTest {
+         Mockito.`when`(remoto.iniciarSesion(perfil.correo, "actual")).thenReturn(ResultadoApi.Exito(sesion()))
+         vm.iniciarSesion(perfil.correo, "actual") { ok, _ -> assertTrue(ok) }
+         vm.crearCodigoRecuperacion(" ")
+-        assertNotNull(vm.recuperacion.value.error)
++        assertNotNull(vm.recuperacion.value.errorClave)
+         Mockito.`when`(remoto.crearCodigo("jwt", "actual")).thenReturn(
+             ResultadoApi.Error("Contraseña incorrecta"), ResultadoApi.Exito(codigo)
+         )
+diff --git a/app/src/test/java/com/example/medicindecloroenlnea/ValidacionPuntoTest.kt b/app/src/test/java/com/example/medicindecloroenlnea/ValidacionPuntoTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b1431ee7ebd9691d1203650eb87f83d9cdb8611
+--- /dev/null
++++ b/app/src/test/java/com/example/medicindecloroenlnea/ValidacionPuntoTest.kt
+@@ -0,0 +1,30 @@
++package com.example.medicindecloroenlnea
++
++import com.example.medicindecloroenlnea.domain.model.ValidacionPunto
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class ValidacionPuntoTest {
++    @Test
++    fun informaCadaCampoInvalidoPorSeparado() {
++        val errores = ValidacionPunto.validar("", "", "", "", "21", true)
++
++        assertEquals(setOf("nombre", "codigo", "galpon", "tipo", "nivelInicial"), errores.keys)
++        assertTrue(errores.values.all(String::isNotBlank))
++    }
++
++    @Test
++    fun aceptaDatosValidosYComaDecimal() {
++        val errores = ValidacionPunto.validar("Punto 1", "P-1", "Galpón 1", "Bebedero", "4,25", true)
++
++        assertTrue(errores.isEmpty())
++    }
++
++    @Test
++    fun noExigeMedicionInicialAlEditar() {
++        val errores = ValidacionPunto.validar("Punto 1", "P-1", "Galpón 1", "Bebedero", "", false)
++
++        assertTrue(errores.isEmpty())
++    }
++}
