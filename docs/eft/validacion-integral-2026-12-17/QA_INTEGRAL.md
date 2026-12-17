@@ -2,6 +2,8 @@
 
 Proyecto de Omar Piña y Bastián Flores. Rama de trabajo `qa/validacion-integral-2026-12-17`, basada en `qa/cierre-pruebas-2026-12-17`. La entrega y las ramas personales se conservan.
 
+> Actualización posterior en [revisiones y pruebas pendientes](QA_REVISIONES.md).
+
 ## Resultados
 
 | Prueba | Resultado |

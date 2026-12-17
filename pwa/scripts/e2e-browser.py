@@ -153,6 +153,10 @@ def main():
                     page.locator('input[name="nivel"]').fill("3.5")
                     page.get_by_role("button", name="Guardar cambios").click()
                     expect(page.get_by_text("Cambio recibido por el servidor.")).to_be_visible()
+                    nav.get_by_role("button", name="Historial", exact=True).click()
+                    corrected = page.locator(".history-row").filter(has_text="3.500 mg/L").first
+                    corrected.get_by_text("Ver cambios", exact=True).click()
+                    expect(corrected.get_by_text("Cloro anterior 3.000 mg/L", exact=False)).to_be_visible()
                     nav.get_by_role("button", name="Perfil", exact=True).click()
                     page.locator('#foto input[type="file"]').first.set_input_files(image_file("qa.png"))
                     expect(page.get_by_text("Fotografía guardada en este dispositivo.")).to_be_visible()

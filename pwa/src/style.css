@@ -157,3 +157,7 @@ body:has(.shell[data-section="mapa"]) .page-content> :not(#mapa){display:none!im
  .profile-photo-preview{display:block;width:112px;height:112px;object-fit:cover;border-radius:50%;border:3px solid var(--aqua)}
  .recipient-directory{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:14px}.recipient-options{display:flex;flex-wrap:wrap;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px}.recipient-options legend{padding:0 6px;font-size:12px;font-weight:700;color:var(--muted)}.recipient-options label{display:flex;align-items:center;gap:7px}.recipient-options input{width:18px;min-height:18px}.recipient-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border-top:1px solid var(--line)}.recipient-row div:first-child{display:grid;gap:4px}.recipient-row small{color:var(--muted)}
 body:has(.shell[data-section=inicio]) #conexion,body:has(.shell[data-section=mediciones]) #conexion,body:has(.shell[data-section=historial]) #conexion,body:has(.shell[data-section=alertas]) #conexion{display:none!important}body:has(.shell[data-section=perfil]) #conexion{display:block}
+
+.revision-history { flex-basis: 100%; font-size: .9rem; }
+.revision-history summary { cursor: pointer; color: var(--accent, #19a69f); }
+.revision-entry { display: grid; gap: 4px; margin: 10px 0; padding: 10px; border-left: 2px solid #19a69f; }
