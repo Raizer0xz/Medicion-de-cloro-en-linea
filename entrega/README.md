@@ -20,7 +20,20 @@ instrumentadas y verifica por separado las reglas de dominio. Abre
 detalle. Con `-SoloUnitarias` se omite el teléfono y se comprueba únicamente
 el umbral de dominio.
 
-Los archivos `jacoco.xml` y `jacoco.csv` previos a la nueva medición corresponden a la ejecución histórica de `38e0fbe`.
+## Resultados del 17 de diciembre de 2026
+
+La ejecución completa del código de `c674e91` aprobó **56 pruebas unitarias y 50 instrumentadas** sin fallos ni omisiones. La medición final se hizo en un emulador Android con una instalación limpia. También se probaron los flujos de navegación e historial en un Motorola Moto G9 Play con Android 11.
+
+| Alcance | Cubiertas | Cobertura |
+|---|---:|---:|
+| Líneas globales | 4394 de 5067 | 86,72 % |
+| Ramas globales | 1417 de 2119 | 66,87 % |
+| Líneas de las reglas de dominio | 96 de 96 | 100,00 % |
+| Ramas de las reglas de dominio | 159 de 166 | 95,78 % |
+
+La cobertura global anterior en QA fue de 2.823 de 5.066 líneas (55,72 %). Se mantuvieron las exclusiones de QA para R, BuildConfig y Manifest. Se miden todas las clases restantes, incluidas las pantallas y el código generado de Room. El total se toma del contador LINE del informe XML. Sumar las filas del CSV puede contar varias veces una línea compartida por clases compiladas. La medición del dominio usa la selección de clases de `jacocoDomainRulesReport`.
+
+[XML global](jacoco.xml) · [CSV por clase](jacoco.csv) · [XML de reglas de dominio](jacoco-dominio.xml)
 
 ## APK USB anterior
 
