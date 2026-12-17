@@ -113,3 +113,44 @@ test('Distingue rechazos definitivos de esperas, vencimiento de sesión o errore
   for (const status of [0, 401, 408, 429, 500, 503]) assert.equal(requiresReview(status), false)
 })
 
+test('Un fallo al retirar la cola conserva la misma clave al reintentar el envío', async () => {
+  const stored = new Map()
+  const keys = []
+  let removeAttempts = 0
+  const api = async (_, init) => {
+    const key = init.headers['Idempotency-Key']
+    keys.push(key)
+    if (!stored.has(key)) stored.set(key, { id: 41, puntoId: item.payload.puntoId })
+    return stored.get(key)
+  }
+  const remove = async id => {
+    assert.equal(id, item.localId)
+    if (++removeAttempts === 1) throw new Error('almacenamiento ocupado')
+  }
+  await assert.rejects(sendMeasurement(item, api, remove), /almacenamiento ocupado/)
+  await sendMeasurement(item, api, remove)
+  assert.deepEqual(keys, [item.localId, item.localId])
+  assert.equal(stored.size, 1)
+  assert.equal(removeAttempts, 2)
+})
+
+test('Acepta los límites ambientales y rechaza valores fuera de cada intervalo', () => {
+  for (const values of [
+    { temperaturaAguaC: '-10', temperaturaAmbienteC: '-70', humedadPorcentaje: '0' },
+    { temperaturaAguaC: '100', temperaturaAmbienteC: '80', humedadPorcentaje: '100' },
+  ]) {
+    const payload = measurementPayload(form(values), null, null)
+    for (const [key, value] of Object.entries(values)) assert.equal(payload[key], Number(value))
+  }
+  for (const values of [
+    { temperaturaAguaC: '100.01' }, { temperaturaAmbienteC: '-70.01' }, { humedadPorcentaje: '-0.01' },
+  ]) assert.throws(() => measurementPayload(form(values), null, null))
+})
+
+test('Solo los errores HTTP de cliente definitivos requieren revisión', () => {
+  for (let status = 100; status < 600; status++) {
+    const expected = status >= 400 && status < 500 && ![401, 408, 429].includes(status)
+    assert.equal(requiresReview(status), expected, String(status))
+  }
+})
+
