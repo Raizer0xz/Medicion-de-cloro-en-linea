@@ -30,6 +30,7 @@ jobs:
           avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           yes | "$sdkmanager" --licenses >/dev/null || true
           "$sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" "emulator" "system-images;android-30;default;x86_64"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo no | "$avdmanager" create avd --force --name cloro-qa --package "system-images;android-30;default;x86_64"
       - name: Pruebas Android con emulador
         shell: bash
@@ -37,7 +38,14 @@ jobs:
           set -euo pipefail
           "$ANDROID_HOME/emulator/emulator" -avd cloro-qa -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          cleanup_emulator() {
+            result=$?
+            if (( result != 0 )); then
+              tail -n 100 "$RUNNER_TEMP/emulator.log" || true
+            fi
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup_emulator EXIT
           export ANDROID_SERIAL=emulator-5554
           timeout 300 adb wait-for-device
           timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done'
