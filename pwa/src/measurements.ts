@@ -29,6 +29,10 @@ export function localTimestamp(date: Date): string {
 }
 
 export function measurementPayload(data: FormData, editing: Measurement | null, gps: Coordinates | null): MeasurementPayload {
+  const puntoId = Number(data.get('puntoId'))
+  if (!Number.isSafeInteger(puntoId) || puntoId <= 0) {
+    throw new Error('Selecciona un punto de medición válido.')
+  }
   function decimal(name: string, min: number, max: number, digits: number) {
     const value = String(data.get(name) ?? '').trim().replace(',', '.')
     if (!value && name !== 'nivel') return undefined
@@ -42,7 +46,7 @@ export function measurementPayload(data: FormData, editing: Measurement | null, 
   }
   const text = (name: string) => String(data.get(name) ?? '').trim() || undefined
   return {
-    puntoId: Number(data.get('puntoId')),
+    puntoId,
     nivelCloroMgL: decimal('nivel', 0, 20, 3)!,
     fechaHora: editing?.fechaHora ?? localTimestamp(new Date()),
     tipoCloro: text('tipoCloro') ?? 'CLORO_LIBRE',
@@ -70,8 +74,9 @@ export async function sendMeasurement(
   const received = await send('/api/v1/mediciones', {
     method: 'POST', headers: { 'Idempotency-Key': item.localId }, body: JSON.stringify(item.payload),
   })
-  if (!received?.id || received.puntoId !== item.payload.puntoId) {
+  if (!Number.isSafeInteger(received?.id) || received.id <= 0 || received.puntoId !== item.payload.puntoId) {
     throw new Error('Falta la confirmación de la medición para el punto seleccionado.')
   }
   await remove(item.localId)
 }
+

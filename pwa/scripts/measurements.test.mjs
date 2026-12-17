@@ -22,6 +22,16 @@ test('Admite coma decimal, cloro en los límites y campos opcionales vacíos', (
   }
 })
 
+test('Rechaza un punto ausente, no numérico, no entero o fuera del rango seguro', () => {
+  for (const puntoId of ['', ' ', '0', '-8', 'NaN', '1.5', '9007199254740992']) {
+    assert.throws(() => measurementPayload(form({ puntoId }), null, null), /punto de medición/)
+  }
+  const data = form()
+  data.delete('puntoId')
+  assert.throws(() => measurementPayload(data, null, null), /punto de medición/)
+  assert.equal(measurementPayload(form({ puntoId: '7' }), null, null).puntoId, 7)
+})
+
 test('Rechaza vacío, notación científica, valores fuera del rango y exceso de decimales antes de encolar', () => {
   for (const nivel of ['', ' ', '-1', '20,001', '1.3333', 'NaN', '1e1']) {
     assert.throws(() => measurementPayload(form({ nivel }), null, null), /Cloro/)
@@ -90,7 +100,9 @@ test('Un POST 409 mantiene el original para revisión y permite continuar con la
 
 test('Un acuse sin ID o para un punto distinto mantiene la medición en la cola', async () => {
   const removed = []
-  for (const response of [{}, {id:64, puntoId:56}, undefined]) {
+  for (const response of [{}, {id:64, puntoId:56}, undefined,
+    {id:-1, puntoId:item.payload.puntoId}, {id:0, puntoId:item.payload.puntoId},
+    {id:'64', puntoId:item.payload.puntoId}, {id:1.5, puntoId:item.payload.puntoId}]) {
     await assert.rejects(sendMeasurement(item, async () => response, async id => removed.push(id)), /confirmación/)
   }
   assert.deepEqual(removed, [])
@@ -100,3 +112,4 @@ test('Distingue rechazos definitivos de esperas, vencimiento de sesión o errore
   for (const status of [400, 403, 404, 409, 422]) assert.equal(requiresReview(status), true)
   for (const status of [0, 401, 408, 429, 500, 503]) assert.equal(requiresReview(status), false)
 })
+
