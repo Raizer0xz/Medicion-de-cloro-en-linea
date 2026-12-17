@@ -5,6 +5,7 @@ import com.example.medicindecloroenlnea.domain.model.puedeAdministrarPuntos
 import com.example.medicindecloroenlnea.domain.model.puedeCerrarAlertas
 import com.example.medicindecloroenlnea.domain.model.puedeGestionarAccionesCorrectivas
 import com.example.medicindecloroenlnea.domain.model.puedeRegistrarMediciones
+import com.example.medicindecloroenlnea.domain.model.esAdministrador
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,5 +37,15 @@ class RolUsuarioPermisosTest {
         assertFalse(RolUsuario.SUPERVISOR.puedeAdministrarPuntos())
         assertTrue(RolUsuario.JEFATURA.puedeAdministrarPuntos())
         assertTrue(RolUsuario.ADMINISTRADOR.puedeAdministrarPuntos())
+    }
+
+    @Test
+    fun soloLosRolesAdministrativosSeIdentificanComoAdministradores() {
+        assertTrue(RolUsuario.JEFATURA.esAdministrador())
+        assertTrue(RolUsuario.ADMINISTRADOR.esAdministrador())
+        assertTrue(RolUsuario.ADMINISTRADOR_PLATAFORMA.esAdministrador())
+        assertFalse(RolUsuario.OPERARIO.esAdministrador())
+        assertFalse(RolUsuario.SUPERVISOR.esAdministrador())
+        assertFalse(RolUsuario.AUDITOR.esAdministrador())
     }
 }

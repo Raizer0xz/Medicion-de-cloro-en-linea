@@ -37,6 +37,16 @@ class ValidacionUsuarioTest {
         assertNull(errors.aceptaTerminos)
     }
 
+    @Test
+    fun rechazaNombreMuyCortoTrasQuitarEspaciosYClaveSinDigitos() {
+        val usuario = usuarioValido().copy(nombre = "  Al  ", clave = "sololetras")
+
+        val errors = ValidacionUsuario.validar(usuario)
+
+        assertNotNull(errors.nombre)
+        assertNotNull(errors.clave)
+    }
+
     private fun usuarioValido() = UsuarioUiState(
         nombre = "Usuario de prueba",
         correo = "usuario@example.com",

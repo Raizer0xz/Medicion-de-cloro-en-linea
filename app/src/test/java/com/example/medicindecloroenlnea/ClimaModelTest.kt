@@ -12,7 +12,15 @@ import org.junit.Test
 class ClimaModelTest {
     @Test
     fun validaCoordenadasIncluyendoSusLimites() {
-        assertNotNull(CoordenadasClima.parse("-90", "180"))
+        val coordenadas = requireNotNull(CoordenadasClima.parse("-90", "180"))
+        assertEquals(-90.0, coordenadas.latitud, 0.0)
+        assertEquals(180.0, coordenadas.longitud, 0.0)
+        val copia = coordenadas.copy(longitud = 0.0)
+        assertEquals(-90.0, copia.component1(), 0.0)
+        assertEquals(0.0, copia.component2(), 0.0)
+        assertEquals(coordenadas, CoordenadasClima(-90.0, 180.0))
+        assertEquals(coordenadas.hashCode(), CoordenadasClima(-90.0, 180.0).hashCode())
+        assertNotNull(coordenadas.toString())
         assertNotNull(CoordenadasClima.parse("90", "-180"))
         assertNull(CoordenadasClima.parse("90.01", "0"))
         assertNull(CoordenadasClima.parse("0", "-180.01"))
@@ -23,7 +31,13 @@ class ClimaModelTest {
     @Test
     fun traduceCodigosMeteorologicosConocidosYDesconocidos() {
         assertEquals("Despejado", descripcionCodigoClima(0))
+        listOf(1, 2, 3).forEach { assertEquals("Parcialmente nublado", descripcionCodigoClima(it)) }
+        listOf(45, 48).forEach { assertEquals("Neblina", descripcionCodigoClima(it)) }
+        listOf(51, 57).forEach { assertEquals("Llovizna", descripcionCodigoClima(it)) }
         assertEquals("Lluvia", descripcionCodigoClima(63))
+        listOf(71, 77).forEach { assertEquals("Nieve", descripcionCodigoClima(it)) }
+        listOf(80, 82).forEach { assertEquals("Chubascos", descripcionCodigoClima(it)) }
+        listOf(85, 86).forEach { assertEquals("Chubascos de nieve", descripcionCodigoClima(it)) }
         assertEquals("Tormenta", descripcionCodigoClima(95))
         assertEquals("Condición no disponible", descripcionCodigoClima(100))
     }
