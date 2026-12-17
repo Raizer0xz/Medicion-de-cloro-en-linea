@@ -7,8 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.medicindecloroenlnea.data.repository.GestionPuntosRepository
 import com.example.medicindecloroenlnea.domain.model.Granja
 import com.example.medicindecloroenlnea.domain.model.PuntoMedicion
-import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.UsuarioUiState
+import com.example.medicindecloroenlnea.domain.model.puedeAdministrarPuntos
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,8 +41,7 @@ class GestionPuntosViewModel(application: Application) : AndroidViewModel(applic
         jobDatos?.cancel()
         val puedeAdministrar =
             usuarioActual.id != null &&
-                (usuarioActual.rol == RolUsuario.SUPERVISOR ||
-                    usuarioActual.rol == RolUsuario.JEFATURA)
+                usuarioActual.rol.puedeAdministrarPuntos()
         if (!puedeAdministrar) {
             _uiState.value = GestionPuntosUiState(cargando = false, sinPermiso = true)
             return
@@ -126,14 +125,15 @@ class GestionPuntosViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    fun eliminar(puntoId: Int) {
+    fun cambiarArchivo(puntoId: Int, archivado: Boolean) {
         viewModelScope.launch {
             val result = ejecutarOperacion {
-                repository.eliminarPunto(
+                repository.cambiarArchivo(
                     usuario.id,
                     usuario.rol,
                     usuario.granjasIds,
-                    puntoId
+                    puntoId,
+                    archivado
                 )
             }
             _uiState.update {

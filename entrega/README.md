@@ -1,48 +1,47 @@
-# Medición de cloro · Evaluación Android
+# Medición de cloro · Validación Android
 
-## Probar el APK firmado
+## Medir la cobertura de la entrega
 
-[Descargar Cloro-Original-USB.apk](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/raw/refs/heads/entrega/original-pc/entrega/Cloro-Original-USB.apk)
-
-Esta variante usa el código de esta rama, con identificador propio para instalarse junto al kit. Requiere Android 8 o superior. El teléfono se conecta por USB a la API local. Solo se admite HTTP sin cifrar para la dirección de bucle local.
-
-1. Arranca el [backend original](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/entrega/original-pc) y comprueba que su ruta de salud responda.
-2. Activa la depuración USB en el teléfono, autoriza el PC y ejecuta desde la raíz del proyecto con Android Platform Tools en PATH:
+Con Java 21, Android SDK 37 y un único teléfono o emulador autorizado,
+ejecuta desde la raíz del proyecto en PowerShell.
 
 ```powershell
-adb -d reverse tcp:8080 tcp:8080
-adb -d install -r entrega/Cloro-Original-USB.apk
+.\entrega\Medir-Cobertura.ps1
 ```
 
-Si la API del PC usa 8081, cambia solo el segundo puerto de la redirección. En una instalación nueva crea primero una cuenta local con datos ficticios. El inicio de sesión local por sí solo no demuestra la conexión remota.
+El script usa el identificador de pruebas `.qa.originalpc`. Gradle instala y
+retira esa variante. Mantén el teléfono desbloqueado. Las pruebas usan cuentas
+ficticias, SQLite, Room y respuestas HTTP simuladas. Las fotos de prueba se
+generan en memoria. No se requiere iniciar una base de datos de producción.
 
-## Pruebas y alcance de la cobertura
+El script comprueba el 80 % de líneas globales combinando pruebas JVM e
+instrumentadas y verifica por separado las reglas de dominio. Abre
+`app/build/reports/jacoco/jacocoAllTestsReport/html/index.html` para ver el
+detalle. Con `-SoloUnitarias` se omite el teléfono y se comprueba únicamente
+el umbral de dominio.
 
-Se ejecutaron 26 pruebas JVM de debug, sin errores, fallos ni omisiones. Una es la prueba de ejemplo de Android. Las ocho pruebas de [FlujoMedicionTest](../app/src/test/java/com/example/medicindecloroenlnea/FlujoMedicionTest.kt) cubren límites de cloro, errores de registro, asociación de acciones y coherencia entre granjas, alertas e historial mediante un repositorio simulado. Estas pruebas no ejercitan MySQL, el dispositivo ni el transporte HTTP real.
+Los archivos `jacoco.xml` y `jacoco.csv` previos a la nueva medición corresponden a la ejecución histórica de `38e0fbe`.
 
-| Alcance medido con JaCoCo 0.8.14 | Líneas cubiertas | Cobertura |
-|---|---:|---:|
-| Paquete completo de dominio `domain.model` | 129 de 130 | 99,23 % |
-| Dominio, datos y ViewModels | 180 de 2161 | 8,33 % |
-| Todas las clases Kotlin compiladas de la app analizadas | 180 de 3867 | 4,65 % |
+## APK USB anterior
 
-El umbral del 80 % se supera únicamente en el dominio. El segundo alcance incluye persistencia, clases de Room y acceso remoto. Las cifras son líneas de los paquetes del XML de JaCoCo. El informe también incluye las clases sin ejecución.
+El [APK firmado anterior](Cloro-Original-USB.apk) corresponde a la versión
+`38e0fbe`, previa a la integración de QA. Para probar los cambios actuales
+compila desde el código de esta rama. La variante USB requiere Android 8 o
+superior y usa el identificador independiente `.originalusb`.
 
-[Resultados por clase](jacoco.csv) · [Informe completo XML](jacoco.xml)
-
-Para reproducir con Java 21, SDK 37 y acceso a Maven Central, ejecuta desde la raíz:
-
-```powershell
-powershell -File .\entrega\Medir-Cobertura.ps1
-```
-
-Abre `build/cobertura/html/index.html`. El script comprueba el umbral del paquete de dominio y publica las métricas de todas las clases en el informe local.
+Con el [backend original](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/entrega/original-pc)
+en el puerto 8080 y el celular autorizado, ejecuta `adb -d reverse tcp:8080 tcp:8080`.
+Si la API usa 8081, cambia únicamente el segundo puerto.
 
 ## Compilación y firma
 
-La variante `usb` se define en [app/build.gradle.kts](../app/build.gradle.kts). Para compilarla define en tu entorno local `CLORO_STORE_FILE` con la ruta de tu almacén JKS y `CLORO_STORE_PASSWORD` con su contraseña. Usa el alias `examen` y la misma contraseña para la clave. El almacén privado se guarda fuera del repositorio. Una firma distinta requiere una instalación independiente.
+Para generar la variante USB firmada configura en el entorno local
+`CLORO_STORE_FILE` y `CLORO_STORE_PASSWORD` para el almacén JKS con alias
+`examen`. La clave debe tener la misma contraseña que el almacén.
+Mantén el almacén y sus credenciales fuera del repositorio.
 
 ```powershell
 .\gradlew.bat :app:assembleUsb
 apksigner verify --verbose app/build/outputs/apk/usb/app-usb.apk
+adb -d install -r app/build/outputs/apk/usb/app-usb.apk
 ```

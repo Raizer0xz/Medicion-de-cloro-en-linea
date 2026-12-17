@@ -1,6 +1,8 @@
 package com.example.medicindecloroenlnea.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +31,7 @@ fun ResumenScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -51,6 +54,9 @@ fun ResumenScreen(
                             com.example.medicindecloroenlnea.domain.model.RolUsuario.OPERARIO -> "Operario"
                             com.example.medicindecloroenlnea.domain.model.RolUsuario.SUPERVISOR -> "Supervisor"
                             com.example.medicindecloroenlnea.domain.model.RolUsuario.JEFATURA -> "Jefatura"
+                            com.example.medicindecloroenlnea.domain.model.RolUsuario.AUDITOR -> "Auditor (solo lectura)"
+                            com.example.medicindecloroenlnea.domain.model.RolUsuario.ADMINISTRADOR -> "Administrador"
+                            com.example.medicindecloroenlnea.domain.model.RolUsuario.ADMINISTRADOR_PLATAFORMA -> "Administrador principal"
                         }
                     )
                     DatoResumen(

@@ -13,6 +13,7 @@ import com.example.medicindecloroenlnea.domain.model.RangoCloro
 import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.calcularDireccion
 import com.example.medicindecloroenlnea.domain.model.calcularEstado
+import com.example.medicindecloroenlnea.domain.model.puedeAdministrarPuntos
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -82,7 +83,8 @@ class GestionPuntosRepository(context: Context) {
             fechaHora = fecha,
             estado = estado.name,
             direccion = direccion?.name,
-            usuarioId = puntoIdUsuario
+            usuarioId = puntoIdUsuario,
+            usuarioSyncId = puntoIdUsuario
         )
         val alerta = if (estado == EstadoCloro.NORMAL) null else AlertaRoomEntity(
             puntoId = 0,
@@ -116,38 +118,31 @@ class GestionPuntosRepository(context: Context) {
             return ResultadoGestionPuntos(false, "Completa todos los campos.")
         }
 
-        val actualizado = punto.copy(
-            nombre = nombre.trim(),
-            codigo = codigo.trim(),
-            galpon = galpon.trim(),
-            tipo = tipo.trim()
-        )
-        if (dao.actualizarPunto(actualizado) == 0) {
+        val actualizado = dao.actualizarDatosPunto(puntoId, nombre.trim(), codigo.trim(), galpon.trim(), tipo.trim())
+        if (actualizado == 0) {
             return ResultadoGestionPuntos(false, "No se pudo actualizar el punto.")
         }
         helper.notificarCambios()
         return ResultadoGestionPuntos(true, "Punto actualizado.")
     }
 
-    suspend fun eliminarPunto(
+    suspend fun cambiarArchivo(
         puntoIdUsuario: Long?,
         rol: RolUsuario,
         granjasPermitidas: List<Int>,
-        puntoId: Int
+        puntoId: Int,
+        archivado: Boolean
     ): ResultadoGestionPuntos {
         val punto = dao.obtenerPunto(puntoId)
             ?: return ResultadoGestionPuntos(false, "El punto ya no está disponible.")
         if (!puedeAdministrar(rol, puntoIdUsuario, granjasPermitidas, punto.granjaId)) {
             return ResultadoGestionPuntos(false, "No tienes permiso para administrar este punto.")
         }
-        if (!dao.eliminarSiNoTieneHistorial(punto)) {
-            return ResultadoGestionPuntos(
-                false,
-                "No se puede eliminar: el punto ya tiene mediciones registradas."
-            )
+        if (dao.cambiarArchivo(puntoId, archivado) == 0) {
+            return ResultadoGestionPuntos(false, "El punto ya no está disponible.")
         }
         helper.notificarCambios()
-        return ResultadoGestionPuntos(true, "Punto eliminado.")
+        return ResultadoGestionPuntos(true, if (archivado) "Punto archivado." else "Punto reactivado.")
     }
 
     private fun puedeAdministrar(
@@ -157,7 +152,7 @@ class GestionPuntosRepository(context: Context) {
         granjaId: Int
     ): Boolean =
         usuarioId != null &&
-            (rol == RolUsuario.SUPERVISOR || rol == RolUsuario.JEFATURA) &&
+            rol.puedeAdministrarPuntos() &&
             granjaId in granjasPermitidas
 
     private fun datosValidos(
@@ -186,7 +181,8 @@ class GestionPuntosRepository(context: Context) {
             codigo = codigo,
             galpon = galpon,
             tipo = tipo,
-            rango = rango
+            rango = rango,
+            archivado = archivado
         )
     }
 }

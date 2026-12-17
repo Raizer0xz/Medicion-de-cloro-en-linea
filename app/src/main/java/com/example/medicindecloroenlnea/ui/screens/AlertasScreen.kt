@@ -50,6 +50,8 @@ import com.example.medicindecloroenlnea.domain.model.RolUsuario
 import com.example.medicindecloroenlnea.domain.model.UsuarioUiState
 import com.example.medicindecloroenlnea.domain.model.ValidacionFormulario
 import com.example.medicindecloroenlnea.domain.model.formatearNivel
+import com.example.medicindecloroenlnea.domain.model.puedeCerrarAlertas
+import com.example.medicindecloroenlnea.domain.model.puedeGestionarAccionesCorrectivas
 import com.example.medicindecloroenlnea.ui.components.CampoValidado
 import com.example.medicindecloroenlnea.ui.viewmodels.AlertasViewModel
 import java.io.File
@@ -84,7 +86,7 @@ fun AlertasScreen(
             if (state.pendientesSincronizacion > 0) {
                 item {
                     Text(
-                        "${state.pendientesSincronizacion} mediciones guardadas localmente pendientes de sincronización.",
+                        "${state.pendientesSincronizacion} cambios guardados localmente pendientes de sincronización.",
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
@@ -139,12 +141,12 @@ private fun AlertaCard(
                 Text("Acciones correctivas", style = MaterialTheme.typography.titleSmall)
                 acciones.forEach { action -> AccionItem(action) }
             }
-            if (!alerta.atendida) {
+            if (!alerta.atendida && rol.puedeGestionarAccionesCorrectivas()) {
                 TextButton(onClick = { mostrarFormulario = true }) {
                     Text("Registrar acción correctiva")
                 }
             }
-            if (!alerta.atendida && rol != RolUsuario.OPERARIO && alerta.tieneAccion) {
+            if (!alerta.atendida && rol.puedeCerrarAlertas() && alerta.tieneAccion) {
                 if (alerta.ultimaMedicionNormal) {
                     Button(onClick = {
                         viewModel.cerrarAlerta(alerta.id) { closed ->
@@ -164,7 +166,7 @@ private fun AlertaCard(
         }
     }
 
-    if (mostrarFormulario) {
+    if (mostrarFormulario && rol.puedeGestionarAccionesCorrectivas()) {
         FormularioAccion(
             onDismiss = { mostrarFormulario = false },
             onGuardarEvidenciaUri = { uri, onCompleted ->

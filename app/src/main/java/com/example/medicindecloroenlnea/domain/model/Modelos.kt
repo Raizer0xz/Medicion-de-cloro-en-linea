@@ -1,8 +1,22 @@
 package com.example.medicindecloroenlnea.domain.model
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+
 enum class EstadoCloro { NORMAL, ADVERTENCIA, CRITICO }
 enum class DireccionDesviacion { INSUFICIENTE, EXCESIVO }
-enum class RolUsuario { OPERARIO, SUPERVISOR, JEFATURA }
+enum class RolUsuario { OPERARIO, SUPERVISOR, JEFATURA, AUDITOR, ADMINISTRADOR, ADMINISTRADOR_PLATAFORMA }
+
+fun RolUsuario.puedeRegistrarMediciones(): Boolean = this != RolUsuario.AUDITOR
+
+fun RolUsuario.puedeGestionarAccionesCorrectivas(): Boolean =
+    this == RolUsuario.SUPERVISOR || this == RolUsuario.JEFATURA || this == RolUsuario.ADMINISTRADOR || this == RolUsuario.ADMINISTRADOR_PLATAFORMA
+
+fun RolUsuario.puedeCerrarAlertas(): Boolean = puedeGestionarAccionesCorrectivas()
+
+fun RolUsuario.puedeAdministrarPuntos(): Boolean = this == RolUsuario.JEFATURA || this == RolUsuario.ADMINISTRADOR || this == RolUsuario.ADMINISTRADOR_PLATAFORMA
+
+fun RolUsuario.esAdministrador(): Boolean = this == RolUsuario.JEFATURA || this == RolUsuario.ADMINISTRADOR || this == RolUsuario.ADMINISTRADOR_PLATAFORMA
 
 data class RangoCloro(
     val criticoBajo: Double = 2.0,
@@ -36,7 +50,8 @@ data class PuntoMedicion(
     val codigo: String = "P-$id",
     val galpon: String = "Área general",
     val tipo: String = "Bebedero",
-    val rango: RangoCloro = RangoCloro()
+    val rango: RangoCloro = RangoCloro(),
+    val archivado: Boolean = false
 )
 
 data class Medicion(
@@ -86,3 +101,6 @@ fun calcularDireccion(nivel: Double, rango: RangoCloro = RangoCloro()): Direccio
     }
 
 fun formatearNivel(nivel: Double): String = String.format(java.util.Locale.ROOT, "%.2f", nivel)
+
+fun normalizarNivelCloro(nivel: Double): Double =
+    BigDecimal.valueOf(nivel).setScale(3, RoundingMode.HALF_UP).toDouble()

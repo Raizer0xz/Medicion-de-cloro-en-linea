@@ -1,9 +1,26 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    id("jacoco")
 }
 
+val debugApiUrl = providers.gradleProperty("API_BASE_URL").orElse("http://10.0.2.2:8080/").get()
+val debugApplicationIdSuffix = providers.gradleProperty("QA_APPLICATION_ID_SUFFIX").orElse(".qa").get()
+require(Regex("\\.qa(?:\\.[a-z][a-z0-9]*)*").matches(debugApplicationIdSuffix)) {
+    "QA_APPLICATION_ID_SUFFIX debe ser .qa o un identificador debajo de .qa."
+}
+val releaseApiUrl = providers.gradleProperty("RELEASE_API_BASE_URL").orNull
+    ?: debugApiUrl.takeIf { it.startsWith("https://") }.orEmpty()
+if (releaseApiUrl.isNotEmpty()) {
+    val uri = URI(releaseApiUrl)
+    require(uri.scheme == "https" && uri.host != null && uri.rawUserInfo == null &&
+        uri.rawQuery == null && uri.rawFragment == null && releaseApiUrl.endsWith('/')) {
+        "Configura RELEASE_API_BASE_URL con una URL HTTPS terminada en /."
+    }
+}
 android {
     namespace = "com.example.medicindecloroenlnea"
     compileSdk {
@@ -18,10 +35,6 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        val apiBaseUrl = providers.gradleProperty("API_BASE_URL")
-            .orElse("http://10.0.2.2:8080/")
-            .get()
-        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     signingConfigs {
@@ -32,19 +45,29 @@ android {
             keyPassword = System.getenv("CLORO_STORE_PASSWORD")
         }
     }
-
     buildTypes {
+        debug {
+            // QA se instala en paralelo y no desinstala la app que ya tenga datos en el emulador.
+            applicationIdSuffix = debugApplicationIdSuffix
+            buildConfigField("String", "API_BASE_URL", "\"$debugApiUrl\"")
+            val demoMediciones = providers.gradleProperty("DEMO_MEDICIONES").getOrElse("false")
+            buildConfigField("boolean", "DEMO_MEDICIONES", demoMediciones.toBoolean().toString())
+            enableUnitTestCoverage = true
+            enableAndroidTestCoverage = true
+        }
+        release {
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiUrl\"")
+            buildConfigField("boolean", "DEMO_MEDICIONES", "false")
+            optimization {
+                enable = false
+            }
+        }
         create("usb") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("examen")
             applicationIdSuffix = ".originalusb"
             matchingFallbacks += "release"
             buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:8080/\"")
-        }
-        release {
-            optimization {
-                enable = false
-            }
         }
     }
     compileOptions {
@@ -90,6 +113,142 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoReport>("jacocoDebugUnitTestReport") {
+    dependsOn("testDebugUnitTest")
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+
+    val kotlinClasses = layout.buildDirectory.dir(
+        "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+    )
+    val javaClasses = layout.buildDirectory.dir(
+        "intermediates/javac/debug/compileDebugJavaWithJavac/classes"
+    )
+    classDirectories.setFrom(
+        fileTree(kotlinClasses) {
+            exclude("**/R.class", "**/R\$*.class", "**/BuildConfig.*", "**/Manifest*.*")
+        },
+        fileTree(javaClasses) {
+            exclude("**/R.class", "**/R\$*.class", "**/BuildConfig.*", "**/Manifest*.*")
+        }
+    )
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+        }
+    )
+}
+
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoCoverageVerification>(
+    "jacocoDomainRulesVerification"
+) {
+    dependsOn("testDebugUnitTest")
+
+    val kotlinClasses = layout.buildDirectory.dir(
+        "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+    )
+    classDirectories.setFrom(
+        fileTree(kotlinClasses) {
+            include(
+                "**/domain/model/ClimaKt.class",
+                "**/domain/model/CoordenadasClima*.class",
+                "**/domain/model/ModelosKt.class",
+                "**/domain/model/RangoCloro.class",
+                "**/domain/model/UsuarioErrores.class",
+                "**/domain/model/ValidacionFormulario.class",
+                "**/domain/model/ValidacionUsuario.class"
+            )
+        }
+    )
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+        }
+    )
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.80".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn("jacocoDomainRulesVerification")
+}
+
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoReport>("jacocoDomainRulesReport") {
+    dependsOn("testDebugUnitTest")
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+
+    val kotlinClasses = layout.buildDirectory.dir(
+        "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+    )
+    classDirectories.setFrom(
+        fileTree(kotlinClasses) {
+            include(
+                "**/domain/model/ClimaKt.class",
+                "**/domain/model/CoordenadasClima*.class",
+                "**/domain/model/ModelosKt.class",
+                "**/domain/model/RangoCloro.class",
+                "**/domain/model/UsuarioErrores.class",
+                "**/domain/model/ValidacionFormulario.class",
+                "**/domain/model/ValidacionUsuario.class"
+            )
+        }
+    )
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+        }
+    )
+}
+
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoReport>("jacocoAllTestsReport") {
+    dependsOn("testDebugUnitTest", "connectedDebugAndroidTest")
+
+    reports {
+        csv.required.set(true)
+        xml.required.set(true)
+        html.required.set(true)
+    }
+
+    val kotlinClasses = layout.buildDirectory.dir(
+        "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+    )
+    val javaClasses = layout.buildDirectory.dir(
+        "intermediates/javac/debug/compileDebugJavaWithJavac/classes"
+    )
+    classDirectories.setFrom(
+        fileTree(kotlinClasses) {
+            exclude("**/R.class", "**/R\$*.class", "**/BuildConfig.*", "**/Manifest*.*")
+        },
+        fileTree(javaClasses) {
+            exclude("**/R.class", "**/R\$*.class", "**/BuildConfig.*", "**/Manifest*.*")
+        }
+    )
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+            include("outputs/code_coverage/debugAndroidTest/connected/**/*.ec")
+        }
+    )
 }

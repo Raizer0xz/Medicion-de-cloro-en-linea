@@ -28,8 +28,10 @@ data class AlertasUiState(
     val cargando: Boolean = true
 )
 
-class AlertasViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = LocalCloroRepository(application)
+class AlertasViewModel @JvmOverloads constructor(
+    application: Application,
+    private val repository: LocalCloroRepository = LocalCloroRepository(application)
+) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(AlertasUiState())
     val uiState: StateFlow<AlertasUiState> = _uiState.asStateFlow()
 

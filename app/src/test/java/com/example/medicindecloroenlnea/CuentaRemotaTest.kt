@@ -32,10 +32,10 @@ class CuentaRemotaTest {
     }
 
     @Test fun verificaLimitesDePerfil() {
-        assertNotNull(error(EDITAR, nombre = " "))
-        assertNotNull(error(EDITAR, direccion = " "))
-        assertNotNull(error(EDITAR, nombre = "a".repeat(121)))
-        assertNotNull(error(EDITAR, direccion = "b".repeat(181)))
-        assertNull(error(EDITAR, nombre = "a".repeat(120), direccion = "b".repeat(180)))
+        assertNotNull(error(REGISTRAR, nombre = " "))
+        assertNotNull(error(REGISTRAR, direccion = " "))
+        assertNotNull(error(REGISTRAR, nombre = "a".repeat(121)))
+        assertNotNull(error(REGISTRAR, direccion = "b".repeat(181)))
+        assertNull(error(REGISTRAR, nombre = "a".repeat(120), direccion = "b".repeat(180)))
     }
 }

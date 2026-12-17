@@ -1,49 +1,51 @@
 # Medición de cloro en línea
 
-Aplicación académica para el proyecto de medición de cloro en línea.
+Aplicación Android para registrar mediciones de cloro por granja, consultar el
+historial, atender alertas y hacer seguimiento de acciones correctivas.
 
-## Entrega para evaluación
+## Entrega original con validación integral
 
-- [Descargar APK firmado para pruebas por USB](entrega/Cloro-Original-USB.apk)
-- [Instalación, firma y resultados de las pruebas](entrega/README.md)
+- [Resultados de las pruebas, cobertura y conexión USB](entrega/README.md)
 - [Backend de la misma entrega](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/entrega/original-pc)
 
-## Flujo actual
+La rama conserva el identificador de la variante USB y las ocho pruebas de
+`FlujoMedicionTest`. Incorpora las pruebas de `qa/validacion-integral-2026-12-17`
+(`6f0c81f`) junto con los cambios de la app que ejercitan.
 
-1. Crea una cuenta con datos ficticios desde la pantalla de inicio de sesión.
-2. Revisa el resumen del registro y pulsa **Ir al inicio**.
-3. Usa la barra inferior o el menú lateral para navegar entre **Puntos**,
-   **Alertas** y **Perfil**.
-4. Inicia sesión con el correo y la contraseña usados al crear la cuenta.
+## Probar la aplicación
 
-La app conserva sus datos en SQLite y funciona localmente aunque no haya
-conexión. El registro e inicio de sesión de operarios también se envían al
-backend; las mediciones se guardan primero en el dispositivo y se sincronizan
-cuando hay conexión. Las cuentas locales de jefatura/supervisión y las acciones
-correctivas con sus fotografías permanecen en el dispositivo.
+1. Abre el proyecto en Android Studio con JDK 21 y Android SDK 37.
+2. Para una prueba local, selecciona **Crear cuenta**, usa datos ficticios y
+   marca la opción de demostración en el dispositivo. Al volver a iniciar sesión,
+   activa también el modo de demostración local.
+3. Usa **Puntos**, **Alertas** y **Perfil** para revisar los datos y los permisos.
+   Un auditor solo puede consultar mediciones.
+4. Para usar el servidor, inicia la API y deja desactivada la demostración local.
+   Las cuentas remotas y locales se autentican por separado. El registro en el
+   servidor puede requerir una cuenta administradora.
 
-## Ejecutar
+La aplicación guarda mediciones en SQLite y sincroniza los cambios pendientes
+cuando dispone de una sesión remota y conexión. Las pruebas de red usan un
+servidor simulado con datos ficticios.
 
-Abre el proyecto en Android Studio o genera el APK de depuración desde PowerShell:
+## Compilar desde PowerShell
 
 ```powershell
 .\gradlew.bat :app:assembleDebug
 ```
 
-El APK se genera en `app\build\outputs\apk\debug\app-debug.apk`.
+El APK se genera en `app/build/outputs/apk/debug/app-debug.apk`. La variante
+debug usa el sufijo `.qa` y la URL predeterminada del emulador
+`http://10.0.2.2:8080/`. La propiedad Gradle `API_BASE_URL` permite cambiarla.
 
-## Conexión con el backend
+Para conectar un teléfono por USB con el backend del PC en el puerto 8080,
+activa la depuración USB, acepta la autorización y ejecuta lo siguiente.
 
-Retrofit usa `http://10.0.2.2:8080/` por defecto, que corresponde al backend
-ejecutándose en el mismo computador cuando se usa el emulador Android. En un
-teléfono físico conectado a la misma red Wi-Fi, configura la IP local del
-computador en `%USERPROFILE%\.gradle\gradle.properties`:
-
-```properties
-API_BASE_URL=http://192.168.1.100:8080/
+```powershell
+adb -d reverse tcp:8080 tcp:8080
+.\gradlew.bat "-PAPI_BASE_URL=http://127.0.0.1:8080/" :app:installDebug
 ```
 
-Reemplaza la IP de ejemplo por la del computador y vuelve a compilar/ejecutar la
-app. El teléfono debe poder alcanzar el puerto 8080 y el firewall debe permitir
-la conexión. El tráfico HTTP sin cifrar se habilita solo para la variante
-`debug`; para producción se debe configurar HTTPS.
+Para la variante release configura `RELEASE_API_BASE_URL` con HTTPS y barra
+final. La variante USB usa la dirección de bucle local y la firma de la entrega.
+Consulta las [instrucciones de compilación y firma](entrega/README.md).

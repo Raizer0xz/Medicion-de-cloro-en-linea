@@ -32,12 +32,15 @@ import com.example.medicindecloroenlnea.domain.model.PuntoMedicion
 import com.example.medicindecloroenlnea.domain.model.ValidacionFormulario
 import com.example.medicindecloroenlnea.domain.model.formatearNivel
 import com.example.medicindecloroenlnea.ui.components.CampoValidado
+import com.example.medicindecloroenlnea.ui.theme.EstadoAdvertencia
+import com.example.medicindecloroenlnea.ui.theme.EstadoCritico
+import com.example.medicindecloroenlnea.ui.theme.EstadoNormal
 
 // Devuelve el color del semáforo según el estado
 fun colorDeEstado(estado: EstadoCloro): Color = when (estado) {
-    EstadoCloro.NORMAL -> Color(0xFF2E7D32)       // verde
-    EstadoCloro.ADVERTENCIA -> Color(0xFFF9A825)  // amarillo
-    EstadoCloro.CRITICO -> Color(0xFFC62828)      // rojo
+    EstadoCloro.NORMAL -> EstadoNormal
+    EstadoCloro.ADVERTENCIA -> EstadoAdvertencia
+    EstadoCloro.CRITICO -> EstadoCritico
 }
 
 // Una tarjeta con un punto de medición

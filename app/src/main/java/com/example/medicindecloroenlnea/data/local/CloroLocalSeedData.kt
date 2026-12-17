@@ -10,7 +10,7 @@ import java.time.format.DateTimeFormatter
 
 internal object CloroLocalSeedData {
     fun populate(db: SQLiteDatabase) {
-        listOf("Granja Los Aromos", "Granja El Roble", "Granja Santa Rosa")
+        listOf("Granja de demostración 1", "Granja de demostración 2", "Granja de demostración 3")
             .forEachIndexed { index, name ->
                 db.insertOrThrow(
                     "granjas",

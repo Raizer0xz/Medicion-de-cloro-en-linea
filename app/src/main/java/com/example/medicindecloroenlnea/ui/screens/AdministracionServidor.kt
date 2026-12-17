@@ -108,7 +108,7 @@ private fun PanelServidor(correo: String, cerrar: () -> Unit) {
                                 visualTransformation = PasswordVisualTransformation(), singleLine = true)
                             TextButton(onClick = { auditor = !auditor }) { Text(if (auditor) "Rol actual · Auditor" else "Rol actual · Operario") }
                             Button(enabled = !ocupado, onClick = {
-                                val error = validarCuenta(OperacionCuenta.EDITAR, email, nueva, "", nombre, direccion)
+                                val error = validarCuenta(OperacionCuenta.REGISTRAR, email, nueva, "", nombre, direccion)
                                 if (error != null || nueva.length < 8) mensaje = error ?: "Usa al menos 8 caracteres."
                                 else ejecutar {
                                     api.registrar(token, ApiRegistroRequest(nombre.trim(), email.trim(), direccion.trim(), nueva,

@@ -6,6 +6,7 @@ import com.example.medicindecloroenlnea.domain.model.RangoCloro
 import com.example.medicindecloroenlnea.domain.model.calcularDireccion
 import com.example.medicindecloroenlnea.domain.model.calcularEstado
 import com.example.medicindecloroenlnea.domain.model.formatearNivel
+import com.example.medicindecloroenlnea.domain.model.normalizarNivelCloro
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -36,5 +37,12 @@ class CloroReglasTest {
         assertEquals(DireccionDesviacion.INSUFICIENTE, calcularDireccion(2.5))
         assertEquals(DireccionDesviacion.EXCESIVO, calcularDireccion(5.5))
         assertEquals("3.10", formatearNivel(3.1))
+    }
+
+    @Test
+    fun normalizaNivelParaLaPrecisionAceptadaPorLaApi() {
+        assertEquals(4.123, normalizarNivelCloro(4.1234), 0.000001)
+        assertEquals(4.124, normalizarNivelCloro(4.1235), 0.000001)
+        assertEquals(5.0, normalizarNivelCloro(5.0), 0.000001)
     }
 }
