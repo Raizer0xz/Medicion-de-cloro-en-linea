@@ -24,7 +24,23 @@ android {
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
+    signingConfigs {
+        create("examen") {
+            System.getenv("CLORO_STORE_FILE")?.let { storeFile = file(it) }
+            storePassword = System.getenv("CLORO_STORE_PASSWORD")
+            keyAlias = "examen"
+            keyPassword = System.getenv("CLORO_STORE_PASSWORD")
+        }
+    }
+
     buildTypes {
+        create("usb") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("examen")
+            applicationIdSuffix = ".originalusb"
+            matchingFallbacks += "release"
+            buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:8080/\"")
+        }
         release {
             optimization {
                 enable = false

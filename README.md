@@ -2,6 +2,12 @@
 
 Aplicación académica para el proyecto de medición de cloro en línea.
 
+## Entrega para evaluación
+
+- [Descargar APK firmado para pruebas por USB](entrega/Cloro-Original-USB.apk)
+- [Instalación, firma y resultados de las pruebas](entrega/README.md)
+- [Backend de la misma entrega](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/entrega/original-pc)
+
 ## Flujo actual
 
 1. Crea una cuenta con datos ficticios desde la pantalla de inicio de sesión.

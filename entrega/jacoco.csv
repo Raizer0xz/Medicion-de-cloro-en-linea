@@ -1,0 +1,216 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.notifications,NotificacionesCloro,302,0,12,0,41,0,16,0,10,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasViewModel,204,0,16,0,22,0,13,0,5,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,UsuarioViewModel.iniciarSesion.1.result.new Function2() {...},9,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.cerrarAlerta.new Function2() {...},34,0,2,0,3,0,2,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,MainViewModel.navigateUp.new Function2() {...},13,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosViewModel.eliminar.1.result.new Function1() {...},24,0,0,0,6,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,MainViewModel,93,0,0,0,13,0,6,0,6,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.cerrarAlerta.1.closed.new Function2() {...},10,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,MainViewModel.navigateTo.new Function2() {...},23,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel,222,0,8,0,27,0,12,0,8,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,HistorialViewModel.registrarMedicion.1.result.new Function2() {...},38,0,4,0,9,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosViewModel.configurar.1.new Function3() {...},18,0,0,0,3,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,HistorialUiState,30,0,0,0,4,0,4,0,4,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosViewModel.configurar.new Function2() {...},39,0,0,0,6,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,UsuarioViewModel,351,0,8,0,49,0,27,0,23,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasViewModel.seleccionarGranja.2.new FlowCollector() {...},18,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,CamaraGaleriaViewModel,24,40,2,2,4,7,2,5,0,5
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.guardarEvidencia.1.path.new Function2() {...},27,0,4,0,5,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosUiState,78,0,0,0,8,0,8,0,8,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,MainViewModel.navigateBack.new Function2() {...},13,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasViewModel.configurarAcceso.1.new FlowCollector() {...},55,0,4,0,4,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.configurarUsuario.3.new FlowCollector() {...},16,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasViewModel.registrarMedicion.1.saved.new Function2() {...},16,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,HistorialViewModel.configurar.1.new FlowCollector() {...},12,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.registrarAccion.new Function2() {...},38,0,2,0,3,0,2,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.configurarUsuario.new Function2() {...},21,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasUiState,78,0,0,0,8,0,8,0,8,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosViewModel.eliminar.new Function2() {...},71,0,4,0,8,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.configurarUsuario.new Function2() {...},21,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasUiState,54,0,0,0,6,0,6,0,6,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasViewModel.configurarAcceso.2.new FlowCollector() {...},18,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.configurarUsuario.2.new FlowCollector() {...},30,0,0,0,6,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosViewModel,294,0,30,0,42,0,22,0,7,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosViewModel.configurar.1.new Function3() {...},25,0,2,0,6,0,2,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosViewModel.guardar.2.result.new Function1() {...},85,0,4,0,22,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosViewModel.configurar.1.new FlowCollector() {...},2,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,UsuarioViewModel.registrarUsuario.new Function2() {...},75,0,8,0,10,0,5,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.guardarEvidencia.new Function2() {...},51,0,2,0,9,0,2,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,UsuarioViewModel.registrarUsuario.1.result.new Function2() {...},23,0,0,0,8,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,AlertasViewModel.registrarAccion.1.saved.new Function2() {...},20,0,0,0,8,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GestionPuntosViewModel.guardar.new Function2() {...},90,0,4,0,9,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasViewModel.configurarAcceso.new Function2() {...},21,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasViewModel.configurarAcceso.new Function2() {...},22,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,HistorialViewModel.configurar.new Function2() {...},23,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasViewModel.seleccionarGranja.new Function2() {...},24,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,HistorialViewModel.registrarMedicion.new Function2() {...},31,0,0,0,4,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,GranjasViewModel.registrarMedicion.new Function2() {...},55,0,4,0,7,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,UsuarioViewModel.iniciarSesion.new Function2() {...},77,0,8,0,9,0,5,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.viewmodels,HistorialViewModel,125,0,12,0,17,0,10,0,4,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.components,CampoValidadoKt,364,0,32,0,36,0,21,0,5,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.utils,WindowSizeUtilsKt,27,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,PasswordHasher,150,0,16,0,15,0,11,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,AlertaLocal,75,0,0,0,13,0,13,0,13,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,AccionLocal,57,0,0,0,10,0,10,0,10,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,MedicionLocal,45,0,0,0,8,0,8,0,8,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,CloroLocalSchema,40,0,0,0,21,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,CloroLocalDatabase.Companion,33,0,4,0,3,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,CloroLocalDatabase,3254,0,176,0,484,0,119,0,31,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,PuntoLocal,57,0,0,0,10,0,10,0,10,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,CloroLocalSeedData,489,0,8,0,66,0,5,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,EvidenciaAccionLocal,150,0,8,0,14,0,7,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,UsuarioAutenticado,39,0,0,0,7,0,7,0,7,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local,CloroSchemaMigration,174,0,0,0,67,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,AdministracionServidorKt.PanelServidor.3.1.1.19.1.new Function1() {...},66,0,2,0,6,0,2,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PerfilScreenKt,438,0,4,0,42,0,7,0,5,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenCompactaKt,321,0,8,0,30,0,5,0,5,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,AdministracionServidorKt.PanelServidor.3.1.1.12.1.new Function1() {...},58,0,2,0,5,0,2,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenMedianaKt,216,0,8,0,26,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,AdministracionServidorKt.PanelServidor.ejecutar.new Function2() {...},38,0,3,0,12,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.PuntosComponentesKt,129,0,0,0,4,0,5,0,5,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,GestionPuntosScreenKt,2675,0,88,0,175,0,92,0,59,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,GestionPuntosScreenKt.GestionPuntosScreen.1.new Function2() {...},7,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ResumenScreenKt,357,0,3,0,45,0,8,0,6,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,DatosEjemploKt,112,0,0,0,9,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,AdministracionServidorKt,2911,0,66,0,96,0,101,0,68,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,CamaraGaleriaScreenKt,542,0,18,0,45,0,13,0,4,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,CuentaServidorKt,1475,0,43,0,57,0,58,0,36,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.PerfilScreenKt,33,0,0,0,3,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,InicioSesionScreenKt,911,0,20,0,95,0,35,0,25,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.InicioSesionScreenKt,33,0,0,0,3,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenMedianaKt.PuntosScreenMediana.1.1.1.1.1.1.new Function0() {...},9,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.CuentaServidorKt,289,0,0,0,9,0,10,0,10,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.RegistroScreenKt,65,0,0,0,6,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,AlertasScreenKt,2215,0,74,0,182,0,74,0,44,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.PuntosScreenKt,33,0,0,0,3,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.AdministracionServidorKt,801,0,0,0,25,0,26,0,26,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,RegistroScreenKt,1154,0,19,0,118,0,21,0,11,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,GestionPuntosScreenKt.GestionPuntosScreen.3.1.5.1.2.3.new Function0() {...},6,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.HistorialScreenKt,161,0,0,0,7,0,6,0,6,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.GestionPuntosScreenKt,321,0,0,0,16,0,11,0,11,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,AdministracionServidorKt.PanelServidor.3.1.1.2.1.new Function1() {...},65,0,0,0,6,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenExpandidaKt,351,0,10,0,38,0,4,0,4,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.ResumenScreenKt,33,0,0,0,3,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,AlertasScreenKt.AlertasScreen.1.new Function2() {...},17,0,0,0,6,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenExpandidaKt.PuntosScreenExpandida.1.2.1.1.1.1.1.new Function0() {...},9,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.CamaraGaleriaScreenKt,97,0,0,0,9,0,4,0,4,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,GestionPuntosScreenKt.GestionPuntosScreen.3.1.5.1.2.2.new Function0() {...},13,0,0,0,4,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.AlertasScreenKt,266,0,0,0,18,0,9,0,9,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenMedianaKt.PuntosScreenMediana.1.1.1.1.2.1.new Function1() {...},11,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,CuentaServidorKt.CuentaServidor.6.1.1.new Function2() {...},157,0,7,0,19,0,5,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,AdministracionServidorKt.PanelServidor.3.1.1.25.1.new Function1() {...},23,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosComponentesKt,924,0,29,0,75,0,33,0,20,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosComponentesKt.SelectorGranjas.1.1.1.new Function2() {...},27,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenCompactaKt.PuntosScreenCompacta.1.1.1.1.1.1.new Function0() {...},9,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenExpandidaKt.PuntosScreenExpandida.1.1.1.1.1.new Function2() {...},27,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,HistorialScreenKt,1358,0,40,0,92,0,38,0,28,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,GestionPuntosScreenKt.GestionPuntosScreen.2.new Function2() {...},37,0,4,0,3,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenKt.PuntosScreen.2.new Function2() {...},11,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenExpandidaKt.PuntosScreenExpandida.1.2.1.1.1.2.1.new Function1() {...},11,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.PuntosScreenMedianaKt,34,0,0,0,1,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,ComposableSingletons.PuntosScreenExpandidaKt,34,0,0,0,1,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,HistorialScreenKt.HistorialScreen.1.new Function2() {...},13,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,AdministracionServidorKt.PanelServidor.3.1.1.4.1.new Function1() {...},57,0,2,0,5,0,2,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenExpandidaKt.PuntosScreenExpandida.1.1.1.1.1.2.new Function0() {...},9,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosComponentesKt.SelectorGranjas.1.1.1.1.new Function0() {...},9,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenKt,604,0,34,0,55,0,22,0,5,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.screens,PuntosScreenCompactaKt.PuntosScreenCompacta.1.1.1.1.2.1.new Function1() {...},11,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,CloroRoomDatabase,14,0,0,0,4,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,CloroRoomDatabase_Impl.createOpenDelegate._openDelegate.new RoomOpenDelegate() {...},832,0,8,0,106,0,12,0,8,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl.new EntityInsertAdapter() {...},71,0,6,0,18,0,6,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl.new EntityInsertAdapter() {...},81,0,6,0,20,0,6,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl.new EntityInsertAdapter() {...},17,0,0,0,5,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl.new EntityInsertAdapter() {...},68,0,0,0,15,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl.new EntityDeleteOrUpdateAdapter() {...},12,0,0,0,4,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl.new EntityDeleteOrUpdateAdapter() {...},74,0,0,0,16,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,GranjaRoomEntity,15,0,0,0,3,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,MedicionRoomEntity,77,0,0,0,10,0,10,0,10,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,CloroRoomDatabase.Companion.MIGRATION_1_2.new Migration() {...},15,0,0,0,3,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomEntity,115,0,0,0,14,0,14,0,14,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl.crearPuntoConMedicionInicial.new Function1() {...},17,0,0,0,3,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao.DefaultImpls,12,0,0,0,4,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao,154,0,6,0,7,0,5,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,CloroRoomDatabase.Companion,63,0,4,0,12,0,5,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl.eliminarSiNoTieneHistorial.new Function1() {...},11,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,CloroRoomDatabase.Companion.MIGRATION_2_3.new Migration() {...},15,0,0,0,3,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,AlertaRoomEntity,96,0,0,0,12,0,12,0,12,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,CloroRoomDatabase_Impl,116,0,0,0,19,0,9,0,9,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl.Companion,2,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.local.room,PuntoRoomDao_Impl,794,0,14,0,201,0,32,0,25,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,CloroSyncWorker,78,0,10,0,12,0,7,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ClaveActual,9,0,0,0,1,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,PuntoServidor,224,0,32,0,17,0,31,0,15,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiAuthResponse,21,0,0,0,1,0,4,0,4,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiGranja,15,0,0,0,1,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,CloroApiClient,77,0,2,0,19,0,5,0,4,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiLoginRequest,15,0,0,0,1,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiMedicionResponse,9,0,0,0,1,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,CuentaRemota,175,0,0,0,10,0,9,0,9,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,PerfilEditado,15,0,0,0,1,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,CodigoCuenta,9,0,0,0,1,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiTokenStore,39,0,2,0,8,0,4,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,CuentaRemota.Companion,18,0,0,0,3,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,Recuperacion,21,0,0,0,1,0,4,0,4,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiUsuario,39,0,0,0,7,0,7,0,7,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiPunto,57,0,0,0,10,0,10,0,10,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiMedicionRequest,32,0,0,0,1,0,5,0,5,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiRegistroRequest,39,0,0,0,7,0,7,0,7,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiAccionRequest,9,0,0,0,1,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,ApiAlerta,33,0,0,0,6,0,6,0,6,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,CuentaRemotaKt,0,105,0,30,0,10,0,16,0,1
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.remote,OperacionCuenta,0,25,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.theme,ColorKt,31,0,0,0,6,0,7,0,7,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.theme,TypeKt,68,0,0,0,7,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.ui.theme,ThemeKt,224,0,18,0,23,0,11,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.repository,LocalCloroRepository,1073,0,78,0,233,0,77,0,38,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.repository,LocalCloroRepository.observar.new Function2() {...},40,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.repository,GestionPuntosRepository.observarPuntos..inlined.map.1.2.new ContinuationImpl() {...},23,0,0,0,0,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.repository,GestionPuntosRepository.observarGranjas..inlined.map.1.2.new ContinuationImpl() {...},23,0,0,0,0,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.repository,ResultadoGestionPuntos,15,0,0,0,3,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.repository,LocalCloroRepository.observar.1.new FlowCollector() {...},9,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.repository,FakeCloroRepository,1,282,1,5,0,33,1,8,0,6
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.data.repository,GestionPuntosRepository,649,0,48,0,90,0,32,0,10,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,EstadoCloro,0,25,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,Alerta,6,90,0,0,0,12,2,10,2,10
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,RangoCloro,6,107,0,16,0,14,2,13,2,5
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,Medicion,0,77,0,0,0,10,0,10,0,10
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,RolUsuario,0,25,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,UsuarioUiState,6,98,0,0,0,10,2,8,2,8
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,Granja,0,15,0,0,0,3,0,3,0,3
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,DireccionDesviacion,0,19,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,UsuarioErrores,0,100,0,12,0,14,0,15,0,9
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,ValidacionUsuario,4,83,2,14,1,19,2,7,0,1
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,ImagenUiState,0,42,0,0,0,5,0,5,0,5
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,ModelosKt,0,82,0,4,0,9,0,7,0,5
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,Accion,16,73,0,0,0,11,4,7,4,7
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,ValidacionFormulario,0,82,0,18,0,7,0,14,0,5
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.domain.model,PuntoMedicion,12,93,0,0,0,12,4,8,4,8
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,ComposableSingletons.AppNavigationKt,52,0,0,0,8,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes.Resumen,5,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt.AppNavigation.5.1.2.1.1.new Function2() {...},11,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt.AppNavigation.5.3.1.1.9.1.1.new Function2() {...},14,0,0,0,3,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt.AppNavigation.5.1.3.1.1.new Function2() {...},17,0,0,0,4,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes.ResumenRegistro,5,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes.Registro,5,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes.Puntos,5,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes.Detalle,21,0,0,0,2,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt.AppNavigation.1.1.new Function2() {...},14,0,0,0,3,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes.Login,5,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes,9,0,0,0,1,0,2,0,2,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,NavigationEvent.PopBackStack,4,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt.AppNavigation.4.1.1.2.1.new Function2() {...},16,0,0,0,3,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes.Alertas,5,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes.GestionPuntos,5,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppRoutes.Perfil,5,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt.AppNavigation.2.new Function2() {...},18,0,4,0,3,0,3,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,NavigationEvent.NavigateTo,50,0,0,0,6,0,6,0,6,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt,1770,0,32,0,203,0,74,0,58,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt.AppNavigation.3.new Function2() {...},14,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,NavigationEvent.NavigateUp,4,0,0,0,1,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt.AppNavigation.3.1.new Function2() {...},90,0,12,0,14,0,9,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea.navigation,AppNavigationKt.AppNavigation.5.3.1.1.5.1.1.new Function2() {...},14,0,0,0,3,0,1,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea,YourApplication.onCreate.new Function2() {...},20,0,2,0,4,0,2,0,1,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea,YourApplication,44,0,0,0,9,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea,ComposableSingletons.MainActivityKt,45,0,0,0,9,0,3,0,3,0
+JaCoCo Coverage Report,com.example.medicindecloroenlnea,MainActivity,21,0,0,0,5,0,2,0,2,0
