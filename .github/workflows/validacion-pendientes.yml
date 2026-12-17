@@ -83,6 +83,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
@@ -90,7 +92,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mvn -B -f backend/pom.xml verify
+          cat > "$RUNNER_TEMP/maven-central-alternativo.xml" <<'EOF'
+          <settings><mirrors><mirror><id>central-alternativo</id><mirrorOf>central</mirrorOf><url>https://repo1.maven.org/maven2</url></mirror></mirrors></settings>
+          EOF
+          for attempt in 1 2 3; do
+            if [[ "$attempt" == 2 ]]; then
+              mvn -B -U -s "$RUNNER_TEMP/maven-central-alternativo.xml" -f backend/pom.xml verify && break
+            else
+              mvn -B -U -f backend/pom.xml verify && break
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 20
+          done
           cd pwa
           npm ci
           npm test

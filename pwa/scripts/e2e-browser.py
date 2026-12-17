@@ -93,6 +93,11 @@ def main():
                     save.click()
                     expect(page.get_by_role("alert").filter(has_text="Cloro")).to_be_visible()
                     page.locator('input[name="nivel"]').fill("0.5")
+                    # Bloquea también las solicitudes iniciadas durante la recarga.
+                    # La emulación offline del navegador puede aplicarse tarde.
+                    def bloquear_api(route):
+                        route.abort("internetdisconnected")
+                    context.route("**/api/**", bloquear_api)
                     context.set_offline(True)
                     expect(page.locator(".sync-indicator")).to_contain_text("Sin internet")
                     save.click()
@@ -111,7 +116,9 @@ def main():
                     page.reload(wait_until="domcontentloaded")
                     expect(page.locator(".shell")).to_be_visible()
                     expect(page.locator(".sync-indicator")).to_contain_text("Mediciones pendientes 1")
+                    context.unroute("**/api/**", bloquear_api)
                     context.set_offline(False)
+                    page.evaluate("window.dispatchEvent(new Event('online'))")
                     expect(page.locator(".sync-indicator")).to_contain_text("Mediciones pendientes 0", timeout=40000)
                     assert page.evaluate(count_readings, point_id) == before + 1
                     persisted = page.evaluate("""async id => {
