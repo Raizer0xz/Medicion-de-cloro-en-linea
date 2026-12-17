@@ -6,8 +6,8 @@ Proyecto de Omar Piña y Bastián Flores. Rama de trabajo `qa/validacion-integra
 
 | Prueba | Resultado |
 |---|---|
-| Android `:app:check` | 36/36 unitarias, Lint sin errores y 30 advertencias |
-| JaCoCo Android | 93/96 líneas del dominio (96,88 %), 159/5066 líneas globales (3,14 %) |
+| Android `:app:check` | 44/44 unitarias, Lint sin errores y 30 advertencias |
+| JaCoCo Android | 93/96 líneas del dominio (96,88 %), 234/5066 líneas globales (4,62 %) |
 | Android instrumentadas | Compilación aprobada. El emulador no completó el arranque en 600 segundos |
 | PWA `npm test` | 13/13 aprobadas |
 | PWA `npm run build` | Aprobado con URL HTTPS local de ensayo |
@@ -17,6 +17,8 @@ Proyecto de Omar Piña y Bastián Flores. Rama de trabajo `qa/validacion-integra
 La ejecución de navegador comprueba acceso rechazado con contraseña incorrecta, navegación y permisos por rol. En operario se prueban validación de cloro, GPS simulado, temperatura, almacenamiento IndexedDB, recarga sin conexión y sincronización sin duplicar la lectura. Se prueban edición de una lectura normal, exportación CSV, foto local y foto de perfil, teléfono, acción correctiva y cierre por supervisor, y alta de granja y trabajador por jefatura. Auditor tiene interfaz de solo lectura y la API rechaza su escritura con 403.
 
 Se corrigió el formulario de medición que se mostraba al auditor pese al rechazo de la API. La prueba de navegador comprueba ambas capas.
+
+Se añadieron pruebas de contrato para edición, acciones correctivas, cierre de alertas, credenciales y puntos. Las pruebas del repositorio de demostración verifican la separación de granjas e historiales y la relación de alertas con puntos.
 
 ## Android instrumentado
 

@@ -1,6 +1,8 @@
 package com.example.medicindecloroenlnea
 
 import com.example.medicindecloroenlnea.data.remote.ApiLoginRequest
+import com.example.medicindecloroenlnea.data.remote.ApiAccionRequest
+import com.example.medicindecloroenlnea.data.remote.ApiCredencialesRequest
 import com.example.medicindecloroenlnea.data.remote.ApiMedicionRequest
 import com.example.medicindecloroenlnea.data.remote.ApiPerfilRequest
 import com.example.medicindecloroenlnea.data.remote.CloroApi
@@ -71,5 +73,53 @@ class CloroApiContratoTest {
         assertEquals("/api/v1/usuarios/perfil", request.url.encodedPath)
         assertEquals("Ada", json(request)["nombre"].asString)
         assertEquals("Calle 2", json(request)["direccion"].asString)
+    }
+
+    @Test
+    fun editarMedicionUsaElIdOriginalYConservaElPunto() {
+        val request = api.actualizarMedicion(19L, ApiMedicionRequest(8L, 3.25, "2026-12-16T12:35:00")).request()
+        assertEquals("PUT", request.method)
+        assertEquals("/api/v1/mediciones/19", request.url.encodedPath)
+        assertEquals(8L, json(request)["puntoId"].asLong)
+        assertEquals(3.25, json(request)["nivelCloroMgL"].asDouble, 0.000001)
+    }
+
+    @Test
+    fun accionCorrectivaConservaLaClaveEnElReintento() {
+        val body = ApiAccionRequest("Revisar dosificación", "accion-qa")
+        val request = api.registrarAccion(12L, body).request()
+        val retry = api.registrarAccion(12L, body).request()
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/alertas/12/acciones", request.url.encodedPath)
+        assertEquals("accion-qa", json(request)["clientRequestId"].asString)
+        assertEquals(json(request), json(retry))
+    }
+
+    @Test
+    fun cierreYConsultaDeAlertasUsanRutasSeparadas() {
+        val listado = api.alertas().request()
+        val detalle = api.alerta(12L).request()
+        val cierre = api.cerrarAlerta(12L).request()
+        assertEquals("GET", listado.method)
+        assertEquals("/api/v1/alertas", listado.url.encodedPath)
+        assertEquals("/api/v1/alertas/12", detalle.url.encodedPath)
+        assertEquals("PUT", cierre.method)
+        assertEquals("/api/v1/alertas/12/cerrar", cierre.url.encodedPath)
+    }
+
+    @Test
+    fun credencialesNoSeEnvíanComoDatosDelPerfil() {
+        val request = api.actualizarCredenciales(ApiCredencialesRequest("Actual123", null, "Nueva1234")).request()
+        assertEquals("PUT", request.method)
+        assertEquals("/api/v1/usuarios/perfil/credenciales", request.url.encodedPath)
+        assertEquals("Actual123", json(request)["claveActual"].asString)
+        assertEquals("Nueva1234", json(request)["claveNueva"].asString)
+    }
+
+    @Test
+    fun listadoDePuntosUsaLaRutaDeLaApi() {
+        val request = api.puntos().request()
+        assertEquals("GET", request.method)
+        assertEquals("/api/v1/puntos", request.url.encodedPath)
     }
 }
