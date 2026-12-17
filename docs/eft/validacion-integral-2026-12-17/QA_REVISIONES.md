@@ -1,21 +1,38 @@
-# Revisiones y pruebas pendientes
+# Validación integral de Omar Piña y Bastián Flores
 
-Proyecto de Omar Piña y Bastián Flores. Backend de pruebas fijado en `cc726f60ed0548f7fdb2dabdc28f3ab0140bd3c7`.
+## Versión comprobada
 
-## Verificación local
+La base de esta entrega QA es el commit `f8c155043696e644b5dc07f6e79300e211f92b78` del repositorio Android/PWA. El flujo usa el backend `cc726f60ed0548f7fdb2dabdc28f3ab0140bd3c7`. La [ejecución 5](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/actions/runs/49995321813) terminó correctamente en Android y Docker. Este documento se añade sobre ese código.
 
-- El backend aprobó 31/31 pruebas con 91,91 % de líneas y 60,74 % de ramas en JaCoCo.
-- La edición y eliminación guardan revisiones con fecha UTC, usuario y valores. Se comprueban los permisos por granja y se preservan los puntos con historial.
-- La migración V9 se ejecutó dos veces en MySQL 8.4.13 y MariaDB 11.8.9 con un registro sintético conservado. En MariaDB también se verificó la consulta de revisiones por API.
-- La PWA compiló y aprobó 13 pruebas. Chromium con HTTPS y MySQL verificó los cuatro roles, la cola sin conexión y la consulta de cambios después de editar.
-- El historial de cambios se puede consultar desde «Ver cambios» en el historial de la PWA.
+- [Backend compartido](https://github.com/Raizer0xz/Backend-Medici-n-de-cloro-en-l-nea/tree/qa/validacion-integral-2026-12-17)
+- [Rama compartida Android y PWA](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/tree/qa/validacion-integral-2026-12-17)
 
-## Android y Docker
+## Resultados
 
-En la [ejecución 4](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/actions/runs/49993728024), Docker y el navegador aprobaron. Android ejecutó 28 pruebas instrumentadas y una falló en la pantalla mediana. Se ajustó la cantidad de columnas al ancho disponible. La siguiente ejecución verifica la corrección junto al backend actualizado.
+| Comprobación | Resultado |
+| --- | --- |
+| Android, pruebas unitarias | 44 de 44 aprobadas |
+| Android, pruebas instrumentadas en emulador | 28 de 28 aprobadas |
+| Android, Lint | 0 errores y 42 advertencias |
+| Android, cobertura combinada JaCoCo | 2787 de 5066 líneas (55,01 %) y 788 de 2083 ramas (37,83 %) |
+| Dominio Android | 93 de 96 líneas (96,88 %) y 124 de 166 ramas (74,70 %) |
+| Backend, pruebas Maven | 31 de 31 aprobadas |
+| Backend, cobertura JaCoCo | 897 de 976 líneas (91,91 %) y 294 de 484 ramas (60,74 %) |
+| PWA | Compilación correcta y 13 pruebas aprobadas |
+| Docker y navegador | Aprobados con HTTPS, MySQL y los cuatro roles. Se verificaron la cola sin conexión y la consulta de cambios después de editar. |
 
-## Pendientes físicos
+Los informes Android están en los artefactos de la ejecución 5, disponibles hasta el 24 de diciembre de 2026. El archivo descargado `informes-android-ci.zip` tuvo SHA-256 `f35fac1ba8414ad4ef22f52f107c01730f87c3c3459eb9646b52f1e4981ef2b3`. Conviene conservar una copia antes de su vencimiento.
 
-La prueba de sincronización entre teléfonos, la recepción real de correo o WhatsApp y la firma de una APK nueva requieren el equipo y las credenciales de entrega. Las APK firmadas anteriormente se conservan. La evidencia de una firma anterior no cubre cambios posteriores.
+## Base de datos y revisiones
 
-La nota final depende de la rúbrica y de la defensa individual.
+MySQL 8.4.13 es el motor principal de la entrega. La migración V9 se aplicó dos veces tanto en MySQL como en MariaDB 11.8.9, conservando un registro de prueba. También se verificó la consulta de revisiones por API con MariaDB. Estas verificaciones cubren los casos ejecutados y no acreditan equivalencia completa entre motores.
+
+La edición y eliminación registran usuario, fecha UTC y valores anteriores y posteriores. El backend valida el acceso por granja y protege los puntos con historial. La PWA permite consultar los cambios desde el historial.
+
+## Pruebas adicionales y límites
+
+Se creó una prueba adicional de navegación en un commit posterior de la rama de pruebas. La [ejecución 6](https://github.com/Raizer0xz/Medicion-de-cloro-en-linea/actions/runs/49996807962) aún no aportaba un resultado Android verificable al cerrar este informe. Esta prueba queda fuera de las cifras anteriores y de la versión compartida aquí.
+
+Las APK firmadas anteriores se conservan. Una APK de esta versión requiere generar y verificar una nueva firma con la clave de entrega correspondiente. Quedan por comprobar en dispositivos físicos la sincronización entre equipos y la recepción real de correo y WhatsApp. También corresponde preparar la demostración y defensa individual según la rúbrica.
+
+La cobertura global aún tiene líneas y ramas sin ejecutar. La nota depende de la rúbrica y la defensa.
